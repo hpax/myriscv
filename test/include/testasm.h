@@ -16,19 +16,13 @@
 
 	// These do not clobber any registers at all!
 .macro putc c:req
-	.option push
-	.option norelax
-	sb zero,%lo(TTYCHR + (\c))(zero)
-	.option pop
+	sb zero, TTYCHR + (\c), t0	// t0 is removed by linker
 .endm
 .macro crlf
 	putc 10
 .endm
 .macro putcr r:req
-	.option push
-	.option norelax
-	sb \r,%lo(TTY)(zero)
-	.option pop
+	sb \r, TTY, t0			// t0 is removed by linker
 .endm
 
 	// Print an assertion failure message and then aborts if
@@ -56,10 +50,7 @@
 
 	// Stop the simulation with a given status
 .macro finishr reg:req
-	.option push
-	.option norelax
-	sw \reg,%lo(STOP)(zero)
-	.option pop
+	sw \reg, STOP, t0
 	li a0,-1
 1:	wfi zero, a0
 	j 1b
