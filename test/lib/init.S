@@ -15,6 +15,9 @@ _NULL:
 	.globl _reset
 _reset:
 	la sp, ___stack_top
+	.option push
+	.option norelax
 	la gp, __global_pointer$
+	.option pop
 	la tp, __tdata_start
 	j __start
