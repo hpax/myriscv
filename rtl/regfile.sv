@@ -138,6 +138,7 @@ module regfile #(`CONFIG)
 		   .wren		(rd_wren),
 		   .byteena_a		(rd_wbe),
 		   .wraddress		(rd),
+		   .data		(rd_data),
 
 		   .rd_addressstall	(~rs_valid),
 		   .rdaddress		(rs1),
@@ -151,6 +152,7 @@ module regfile #(`CONFIG)
 		   .wren		(rd_wren),
 		   .byteena_a		(rd_wbe),
 		   .wraddress		(rd),
+		   .data		(rd_data),
 
 		   .rd_addressstall	(~rs_valid),
 		   .rdaddress		(rs2),
