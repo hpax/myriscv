@@ -32,7 +32,7 @@ module dcache_ram
       .clock0        (clk),
       .clock1        (1'b1),
       .data_a        (wdata),
-      .data_b        ('x),
+      .data_b        ({width{1'bx}}),
       .wren_a        (wren),
       .wren_b        (1'b0),
       .q_a           (),
