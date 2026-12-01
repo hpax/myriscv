@@ -47,7 +47,7 @@ llvm: llvm.build.stamp
 llvm.build: llvm.src
 	cmake -S llvm.src/llvm -B llvm $(llvm_config)
 	cmake --build llvm
-	: > llvm.stamp
+	: > llvm.build.stamp
 
 # Note: the riscv-gnu-toolchain repo has bugs when building in
 # parallel, so spoon feed it a sequence to avoid dependency problems.
