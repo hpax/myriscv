@@ -4,6 +4,11 @@ all: llvm
 
 include riscv-opts.mk
 
+NINJA	    = ninja
+cmakegen   := $(shell if command -v $(NINJA) >/dev/null; then \
+		echo 'Ninja'; else echo 'Unix Makefiles'; fi)
+CMAKEFLAGS  = -G '$(cmakegen)'
+
 llvm_config = \
 	-DCMAKE_BUILD_TYPE='RelWithDebInfo' \
 	-DCMAKE_INSTALL_PREFIX='$(abspath llvm)' \
@@ -45,7 +50,7 @@ sources:
 llvm: llvm.build.stamp
 
 llvm.build: llvm.src
-	cmake -S llvm.src/llvm -B llvm $(llvm_config)
+	cmake $(CMAKEFLAGS) -S llvm.src/llvm -B llvm $(llvm_config)
 	cmake --build llvm
 	: > llvm.build.stamp
 
