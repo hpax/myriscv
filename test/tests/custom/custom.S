@@ -7,23 +7,23 @@ __start:
 #if MYRISCV_WITH_cmpand
 	li a0,0xf0
 	li a1,0x0f
-	baeqz a0,a1,1f
+	pa.baeqz a0,a1,1f
 	j .Lfail
 1:	li a1,0x10
-	baeqz a0,a1,.Lfail
+	pa.baeqz a0,a1,.Lfail
 #endif
 
 #if MYRISCV_WITH_extr
 	li a0,0x12345678
-	extrui a2,a0,8,8
+	pa.extrui a2,a0,8,8
 	assert_eq a2,0x56
-	extrsi a2,a0,16,8
+	pa.extrsi a2,a0,16,8
 	assert_eq a2,0x34
 	li a0,0x12345680
-	extrsi a2,a0,0,8
+	pa.extrsi a2,a0,0,8
 	assert_eq a2,0xffffff80
 	li a1,8
-	extru a2,a0,a1,8
+	pa.extru a2,a0,a1,8
 	assert_eq a2,0x56
 #endif
 
@@ -35,7 +35,7 @@ __start:
 	sexti a2,a0,8
 	assert_eq a2,0xffffff80
 	li a1,16
-	zext a2,a0,a1
+	pa.zext a2,a0,a1
 	assert_eq a2,0x5680
 	sext a2,a0,a1
 	assert_eq a2,0x5680

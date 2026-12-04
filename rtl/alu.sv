@@ -3,8 +3,9 @@
 //
 // Standard extensions: Zba Zbb Zbs Zicond
 // WITH_extensions enables some additional features:
-//	sh[123]sub	- same opcodes as sh[123]add but with funct7[5] = 1
-//	cpopz, cto, clo	- count the inverse; opcodes imm[4] = 1
+//	pa.sh[123]sub	- same opcodes as sh[123]add but with funct7[5] = 1
+//	pa.cpopz, pa.cto, pa.clo
+//                      - count the inverse; opcodes imm[4] = 1
 //			  -> only available if BITCNT_SEPARATE = 0
 //
 // Note: M/Zmmul is done separately due to timing.
@@ -58,7 +59,7 @@ module alu_decode #(`CONFIG)
 		  ctl.unit = ALUSRC_ADD;
 		  ctl.invert = funct7[5];
 	       end
-	       { 7'b0?1_0000, 3'b??0 }: begin // shXadd, shXsub
+	       { 7'b0?1_0000, 3'b??0 }: begin // shXadd, pa.shXsub
 		  if (WITH_Zba && (WITH_Xpabshsub || !funct7[5])) begin
 		     ctl.unit	= ALUSRC_ADD;
 		     ctl.shadd	= funct3[2:1];
@@ -167,7 +168,7 @@ module alu_decode #(`CONFIG)
 		     ctl.bitop = funct3[1:0];
 		  end else if (!STRICT_UNDEFINED ||
 			       (funct3 == ALU_XOR && !op.rs2.r)) begin
-		     // zext.h
+		     // pa.zext.h
 		     ctl.unit    = ALUSRC_SHIFT;
 		     ctl.shiftop = SHIFTOP_ZEXTH;
 		  end
@@ -208,7 +209,7 @@ module alu_decode #(`CONFIG)
 		    end
 		  endcase
 	       end
-	       3'b101: begin		// EXTR*
+	       3'b101: begin		// PA.EXTR*
 		  if (WITH_Xpabextr) begin
 		     ctl.unit	      = ALUSRC_SHIFT;
 		     ctl.shiftop      = SHIFTOP_EXTRS;
@@ -217,7 +218,7 @@ module alu_decode #(`CONFIG)
 		     ctl.shiftop.sxor = op.funct7[6] & WITH_Xpabshone;
 		  end
 	       end
-	       3'b110: begin		// CNEG
+	       3'b110: begin		// PA.CNEG
 		  unique casez (funct7)
 		    7'b0?0_0000: begin
 		       if (WITH_Xpaicneg) begin
@@ -238,7 +239,7 @@ module alu_decode #(`CONFIG)
 		    end
 		  endcase
 	       end
-	       3'b111: begin		// arbitrary extend
+	       3'b111: begin		// PA.SEXT, PA.ZEXT
 		  if (WITH_Xpabextn && op.rs2_valid &&
 		      (!STRICT_UNDEFINED || !funct7[4:0])) begin
 		     ctl.unit	      = ALUSRC_SHIFT;
@@ -572,7 +573,7 @@ module zicond
    assign dst = src1 & {32{pol ^ |src2}};
 endmodule // zicond
 
-// pack, packh, packb (the latter a custom extension)
+// pack, packh, pa.packb (the latter a custom extension)
 module pack
   (
    input  logic [31:0] src1,
@@ -587,7 +588,7 @@ module pack
 	  q = { src2[15:0], src1[15:0] };
 	2'b01:			// invalid
 	  q = 'bx;
-	2'b10:			// packb
+	2'b10:			// pa.packb
 	  q = { src2[7:0], src1[7:0], src2[7:0], src1[7:0] };
 	2'b11:			// packh
 	  q = { 16'b0, src2[7:0], src1[7:0] };
@@ -735,7 +736,7 @@ module alu #(`CONFIG)
    // the use case.
    //
    // If BITCNT_SEPARATE is false and WITH_extensions is true, the
-   // unified implementation also provides cpopz, cto, clo;
+   // unified implementation also provides pa.cpopz, pa.cto, pa.clo;
    // equivalent to a NOT preceding the instruction.
    //
    logic [5:0]		  bitcnt_out;

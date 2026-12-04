@@ -33,6 +33,8 @@ Private instruction set extensions:
 	CUSTOM0 opcodes are used for custom I-type ALU instructions.
 	CUSTOM1 opcodes are used for custom R-type ALU instructions.
 
+	The prefix pa. is used for custom instructions and CSRs.
+
 	As for standard OP/OP-IMM instructions, all CUSTOM1 R-type
 	opcodes with funct7 = 0000000 have the corresponding CUSTOM0
 	I-type opcodes.
@@ -48,20 +50,20 @@ Private instruction set extensions:
 	the union of these features:
 
 	Xpaicbom	- Memory offsets in cbo instruction
-	Xpabshsub	- shXsub instructions
+	Xpabshsub	- pa.shXsub instructions
 	Xpaisetx	- New SET instructions
 	Xpaicmpand	- Conditional "AND and equal zero"
 	Xpabcinv	- Count opposite bit polarity
 	Xpabshone	- Shift insert one
 	Xpabextr	- Bitfield extraction
 	Xpabextn	- Arbitrary width sign and zero extensions
-	Xpabpack	- pack, packh, packb
+	Xpabpack	- pack, packh, pa.packb
 	Xpabdds		- Double dabble shift
 	Xpaicneg	- Conditional negate
 	Xpaibph		- Branch prediction hints
 	Xpailai		- Load address immediate
 	Xpaitrap	- Conditional traps
-	Xpacecall	- c.ecall opcode
+	Xpacecall	- pa.c.ecall opcode
 
 	WITH_Xpaicbom:
 		The cbo.* instructions allow a memory offset to be
@@ -71,54 +73,54 @@ Private instruction set extensions:
 		standard form is still valid.
 
 	WITH_Xpabshsub: (req. Zba)
-		shXsub	- shXadd funct7[5] = 1
+		pa.shXsub	- shXadd funct7[5] = 1
 
 	WITH_Xpaisetx:
 		New SET instructions (no immediate forms):
-			sge	- slt  funct7[6:5] = 10
-			sgeu	- sltu funct7[6:5] = 10
-			seq	- slt  funct7[6:5] = 01
-			sne	- slt  funct7[6:5] = 11
+			pa.sge		- slt  funct7[6:5] = 10
+			pa.sgeu		- sltu funct7[6:5] = 10
+			pa.seq		- slt  funct7[6:5] = 01
+			pa.sne		- slt  funct7[6:5] = 11
 		Condition "AND and equal zero":
-			saeqz	- sltu funct7[6:5] = 01
-			sanez	- sltu funct7[6:5] = 11
+			pa.saeqz - sltu funct7[6:5] = 01
+			ps.sanez	 - sltu funct7[6:5] = 11
 
 	WITH_Xpaicmpand:
 		Condition "AND and equal zero" ("testz"):
-			baeqz	- funct3 = 010
-			banez	- funct3 = 011
+			pa.baeqz	- funct3 = 010
+			pa.banez	- funct3 = 011
 
 	WITH_Xpabcinv (requires Zbb):
 		Count the opposite polarity of bits:
-			clo	- clz   rs2[4] = 1
-			cto	- ctz   rs2[4] = 1
-			cpopz	- cpop  rs2[4] = 1
+			pa.clo		- clz   rs2[4] = 1
+			pa.cto		- ctz   rs2[4] = 1
+			pa.cpopz	- cpop  rs2[4] = 1
 
 	WITH_Xpabshone:
 		Shift left/right insert ones -
-			slo(i), sro(i)
+			pa.slo(i), pa.sro(i)
 			Same encodings as sll(i), srl(i) with
 			funct7[6]/instr[31] = 1
 
 		Shift right complement sign -
-			srcs(i)
+			pa.srcs(i)
 			Same encoding as sra(i) with
 			funct7[6]/instr[31] = 1
 
 	WITH_Xpabextr:
 		Bitfield extraction custom opcode:
 
-		extru   rd,rs1,rs2,wimm5
-		extrs   rd,rs1,rs2,wimm5
-		extrui  rd,rs1,shimm5,wimm5
-		extrsi  rd,rs1,shimm5,wimm5
+		pa.extru   rd,rs1,rs2,wimm5
+		pa.extrs   rd,rs1,rs2,wimm5
+		pa.extrui  rd,rs1,shimm5,wimm5
+		pa.extrsi  rd,rs1,shimm5,wimm5
 
 		With WITH_Xpabshone additionally ones or complement sign:
 
-		extro   rd,rs1,rs2,wimm5
-		extrcs  rd,rs1,rs2,wimm5
-		extroi  rd,rs1,shimm5,wimm5
-		extrcsi rd,rs1,shimm5,wimm5
+		pa.extro   rd,rs1,rs2,wimm5
+		pa.extrcs  rd,rs1,rs2,wimm5
+		pa.extroi  rd,rs1,shimm5,wimm5
+		pa.extrcsi rd,rs1,shimm5,wimm5
 
 		Extracts a sign- or zero-extended wimm5 bitfield from
 		position rs2/pimm5 of rs1 into rd. wimm5 = 0
@@ -139,17 +141,17 @@ Private instruction set extensions:
 	WITH_Xpabextn:
 		Arbitrary width zero- or sign-extension:
 
-		zext   rd,rs1,rs2
-		zexti  rd,rs1,shimm5
-		sext   rd,rs1,rs2
-		sexti  rd,rs1,shimm5
+		pa.zext   rd,rs1,rs2
+		pa.zexti  rd,rs1,shimm5
+		pa.sext   rd,rs1,rs2
+		pa.sexti  rd,rs1,shimm5
 
 		With WITH_Xpabshone additionally ones or complement sign:
 
-		oext   rd,rs1,rs2
-		oexti  rd,rs1,shimm5
-		csext  rd,rs1,rs2
-		csexti rd,rs1,shimm5
+		pa.oext   rd,rs1,rs2
+		pa.oexti  rd,rs1,shimm5
+		pa.csext  rd,rs1,rs2
+		pa.csexti rd,rs1,shimm5
 
 		A count of zero is treated as 32 bits and passes the
 		value through unmodified.
@@ -171,9 +173,9 @@ Private instruction set extensions:
 	WITH_Xpaicneg:
 		Conditional negate
 
-		cneg  rd,rs1,rs2	rd = rs1 < 0 ? -rs2 : rs2
-		cnegi rd,rs1,imm12	rd = rs1 < 0 ? -imm12 : imm12
-		cnegn rd,rs1,rs2	rd = rs1 < 0 ? rs2 : -rs2
+		pa.cneg  rd,rs1,rs2	rd = rs1 < 0 ? -rs2 : rs2
+		pa.cnegi rd,rs1,imm12	rd = rs1 < 0 ? -imm12 : imm12
+		pa.cnegn rd,rs1,rs2	rd = rs1 < 0 ? rs2 : -rs2
 
 		instr[6:0]	= 0001011 (CUSTOM0) for CNEGI
 				  0101011 (CUSTOM1) for CNEG, CNEGN
@@ -188,7 +190,7 @@ Private instruction set extensions:
 	WITH_Xpabshaddpc:
 		Shift and add pc
 
-		shaddpc  rd,rs1,shimm2	rd = (rs1 << shimm2) + pc
+		pa.shaddpc  rd,rs1,shimm2	rd = (rs1 << shimm2) + pc
 
 		instr[6:0]	= 0001011 (CUSTOM0)
 		instr[11:7]	= rd
@@ -201,7 +203,7 @@ Private instruction set extensions:
 	WITH_Xpabshaddpc and WITH_Xpabsshub:
 		Shift and subtract pc
 
-		shsubpc  rd,rs1,shimm2	rd = (rs1 << shimm2) - pc
+		pa.shsubpc  rd,rs1,shimm2	rd = (rs1 << shimm2) - pc
 
 		instr[6:0]	= 0001011 (CUSTOM0)
 		instr[11:7]	= rd
@@ -215,7 +217,7 @@ Private instruction set extensions:
 
 	WITH_Xpailai:
 		Load Address Immediate
-		lai rd,j_imm		rd = j_imm + pc + x
+		pa.lai rd,j_imm		rd = j_imm + pc + x
 
 		instr[6:0]	= 1001x11 (NMSUB/NMADD)
 		instr[2]        = imm[0]
@@ -232,19 +234,19 @@ Private instruction set extensions:
 		instruction.
 
 		The LLVM toolchain uses relocation 219
-		(R_RISCV_CUSTOM219) for "lai" if specified explicitly,
+		(R_RISCV_CUSTOM219) for "pa.lai" if specified explicitly,
 		and can also relax the standard "la" macro pattern
-		(auipc + addi) to "lai."
+		(auipc + addi) to "pa.lai."
 
 	WITH_Xpaitrap:
 		Conditional traps
-		trap{cond}  imm5, rs1, rs2
-		trap{cond}i imm5, rs1, imm12
+		pa.trap{cond}  imm5, rs1, rs2
+		pa.trap{cond}i imm5, rs1, imm12
 
 		{cond} is one of eq, ne, aeqz, anez, lt, ge, ltu, geu.
 
 		Traps if {cond} is met; the same encodings are used as
-		for branches (including baeqz/banez). imm5 encodes a
+		for branches (including pa.baeqz/pa.banez). imm5 encodes a
 		trap condition reported in MCAUSE as 32+imm5.
 
 		XXX: this might change if the MTVAL CSR ends up
@@ -264,21 +266,21 @@ Private instruction set extensions:
 
 	WITH_Xpabpack:
 		The pack and packh operations from the Zbkb extension,
-		plus a custom "packb" operation which performs the
+		plus a custom "pa.packb" operation which performs the
 		equivalent of:
 
 			packh	rd, rs1, rs2
 			pack	rd, rd, rd
 
-		packb is encoded the same as the pack and packh
+		pa.packb is encoded the same as the pack and packh
 		instructions, but with funct3 == 110.
 
 	WITH_Xpabdds:
 		"Double Dabble Shift"
 		Bitwise conversion of binary to ASCII
 
-			dds.b	rd, rs1, rs2, imm2
-			dds.d	rd, rs1, rs2
+			pa.dds.b rd, rs1, rs2, imm2
+			pa.dds.d rd, rs1, rs2
 
 		.b - shift in the topmost (sign bit) of rs2 << imm2
 		.d - shift in shift in a binary 1 if rs2[3:0] >= 5
@@ -337,7 +339,7 @@ Private instruction set extensions:
 
 	WITH_Xpacecall:
 		Additional RVC encoding:
-			c.ecall	- opcode 0x8002
+			pa.c.ecall	- opcode 0x8002
 
 Non-standard or system-specific behaviors:
 
@@ -492,12 +494,12 @@ System architecture:
 
 Nonstandard CSR numbers: (Xpasmy)
 
-	0x7f0		USER_CONTEXT
+	0x7f0		pa.user_context
 	0x7f1		(reserved)
-	0x7f2		CIE
+	0x7f2		pa.cie
 	0x7f3		(reserved)
-	0xff4		SYS_CONTEXT
-	0xff5		NCONTEXTS
+	0xff4		pa.sys_context
+	0xff5		pa.ncontexts
 
 Bit 0 of MEPC:
 
@@ -533,14 +535,14 @@ Register contexts:
 	however, software can reserve register contexts for scratch if
 	needed.
 
-	The "user_context" CSR contains the current user context; the
+	The "pa.user_context" CSR contains the current user context; the
 	operating system can set this to quickly switch
 	tasks. user_context is *not* changed when going to machine
 	context or when transferring to a specific context with the
 	.sc instructions (which are intended primarity for switching
 	to machine context.) The user context CSR is writable.
 
-	The optional "sys_context" CSR (WITH_sys_context) contains the
+	The optional "pa.sys_context" CSR (WITH_sys_context) contains the
 	currently executing context. This is set to on interrupts,
 	exceptions or when using the .sc instructions (see below); it
 	is set to user_context when the mret instruction is executed.
@@ -552,26 +554,26 @@ Register contexts:
 	forms; if funct7 == 0000000 then also have immediate (CUSTOM0)
 	forms.
 
-		add.xu	- funct3 == 000, funct7 == 0000000
-		sub.xu	- funct3 == 000, funct7 == 0100000
+		pa.add.xu	- funct3 == 000, funct7 == 0000000
+		pa.sub.xu	- funct3 == 000, funct7 == 0100000
 			  rs1 is forced to the user context
 
-		add.xc	- funct3 == 000, funct7 == 10ccccc
-		sub.xc	- funct3 == 000, funct7 == 11ccccc
+		pa.add.xc	- funct3 == 000, funct7 == 10ccccc
+		pa.sub.xc	- funct3 == 000, funct7 == 11ccccc
 			  rs1 is forced to the context in insn[29:25].
 
-		add.ux	- funct3 == 010, funct7 == 0000000
-		sub.ux	- funct3 == 010, funct7 == 0100000
+		pa.add.ux	- funct3 == 010, funct7 == 0000000
+		pa.sub.ux	- funct3 == 010, funct7 == 0100000
 			  rd is forced to the user context.
 
-		add.cx	- funct3 == 010, funct7 == 10ccccc
-		sub.cx	- funct3 == 010, funct7 == 11ccccc
+		pa.add.cx	- funct3 == 010, funct7 == 10ccccc
+		pa.sub.cx	- funct3 == 010, funct7 == 11ccccc
 			  rd is forced to the context in insn[29:25].
 
-		add.su	- funct3 == 011, funct7 == 0000000
-		sub.su	- funct3 == 011, funct7 == 0100000
-		add.sc	- funct3 == 011, funct7 == 10ccccc
-		sub.sc  - funct3 == 011, funct7 == 11ccccc
+		pa.add.su	- funct3 == 011, funct7 == 0000000
+		pa.sub.su	- funct3 == 011, funct7 == 0100000
+		pa.add.sc	- funct3 == 011, funct7 == 10ccccc
+		pa.sub.sc	- funct3 == 011, funct7 == 11ccccc
 			  rd is forced to user context (.su) or the
 			  context in insn[29:25] (.sc), and the CPU
 			  switches to that context before executing
@@ -584,7 +586,7 @@ Register contexts:
 			  avoids having to dispatch an machine
 			  handler. The register written can be used
 			  as an argument without needing to use
-			  add.xu to fetch it, or for other purposes.
+			  pa.add.xu to fetch it, or for other purposes.
 
 			  If writing a register is not wanted, just
 			  set rd == x0.
@@ -611,7 +613,7 @@ Register contexts:
 	contexts. Thus, if CONTEXTS == 8, in the current
 	implementation user contexts range from 1 to 7.
 
-	After reset, user_context contains CTX_MIN_USER.
+	After reset, pa.user_context contains CTX_MIN_USER.
 
 	The optional readonly ncontexts CSR (WITH_ncontexts) contains
 	CTX_MIN_USER in bits [7:0] and CONTEXTS-1 in bits [15:8],
@@ -641,7 +643,7 @@ Interrupts:
 	causes 0-15 are ignored.
 
 	Each register context has a separate interrupt flag, given as
-	a bitmask in the "cie" CSR (context interrupt
+	a bitmask in the pa.cie CSR (context interrupt
 	enable). Normally the interrupt flag in machine context would
 	be left at 0, of course. If the parameter WITH_mstatus is
 	enabled, the standard mstatus CSR acts as a "window" into this
@@ -675,7 +677,7 @@ Interrupts:
 	input tri0 [NUM_IRQS:0] irq;		// IRQ signal mask
 	input tri0 [NUM_IRQS:0] irq_edge;	// IRQ edge triggered
 	input tri1 [NUM_IRQS:0] irq_intable;	// IRQ can generate interrupt
-	input tri1 [NUM_IRQS:0] irq_waitable;	// IRQ can wake up wfi
+	input tri1 [NUM_IRQS:0] irq_waitable;	// IRQ can wake up pa.wfi
 
 	output [IRQ_BITS-1:0]   intack;	// Interrupt acknowledgement if nonzero
 
@@ -684,7 +686,7 @@ Interrupts:
 
 	irq_intable and irq_waitable are provided to reduce
 	unnecessary logic if not all IRQs need to support being
-	enabled as interrupts alternatively wfi wakeup triggers (see
+	enabled as interrupts alternatively pa.wfi wakeup triggers (see
 	below) and should be fed with constants in a real system;
 	feeding them with variable parameters will increase the logic
 	burden over simply setting them to all 1. They are ports
@@ -694,9 +696,9 @@ Reset condition:
 
 	pc			= RESET_PC (default 0x10)
 	mtvec			= MTVEC_RESET (default 0x80)
-	user_context		= CTX_MIN_USER
-	executing context	= 0 (machine context)
-	cie			= 0
+	pa.user_context		= CTX_MIN_USER
+	pa.sys_context		= 0 (machine context)
+	pa.cie			= 0
 
 	Values are CPU parameters and their default values unless otherwise
 	stated.
@@ -710,10 +712,10 @@ CSRs:
 WITH_wfi:
 	Enhanced Wait For Interrupt
 
-	wfi rd, rs1
+	pa.wfi rd, rs1
 
 	This is an extended variant of the standard WFI instruction;
-	the standard WFI instruction decodes to "wfi zero, zero".
+	the standard WFI instruction decodes to "pa.wfi zero, zero".
 
 	Bits set in rs1 mark events blocked from waking up the CPU.
 	If they are enabled interrupts, they will be issued, with

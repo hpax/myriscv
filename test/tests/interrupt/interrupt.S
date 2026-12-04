@@ -31,7 +31,7 @@ _mtvec:
 __start:
 	/* Interrupts start disabled in both the user and machine contexts. */
 	csrw	mie, zero
-	csrw	myriscv.cie, zero
+	csrw	pa.cie, zero
 	la	t0, .Luser_start
 	csrw	mepc, t0
 	mret
@@ -58,7 +58,7 @@ __start:
 	bnez	t1, .Lfail
 
 	/* Enable the current user context to deliver the pending IRQ. */
-	csrw	myriscv.cie, 2
+	csrw	pa.cie, 2
 .Llevel_returned:
 	delay	64
 	la	t0, irq_level_count
@@ -81,7 +81,7 @@ __start:
 	li	t1, (512 << 16) | 160
 	sw	t1, 0(t0)
 	li	t1, IRQ_BIT(IRQ_WFI_MASKED)
-	wfi	a0, t1
+	pa.wfi	a0, t1
 	andi	t0, a0, IRQ_BIT(IRQ_WFI_MASKED) | IRQ_BIT(IRQ_WFI_WAKE)
 	li	t1, IRQ_BIT(IRQ_WFI_MASKED) | IRQ_BIT(IRQ_WFI_WAKE)
 	bne	t0, t1, .Lfail
@@ -100,7 +100,7 @@ __start:
 	li	t0, IRQ_TIMER(IRQ_EDGE)
 	li	t1, (128 << 16) | 32
 	sw	t1, 0(t0)
-	wfi	a0, zero
+	pa.wfi	a0, zero
 	andi	t0, a0, IRQ_BIT(IRQ_EDGE)
 	li	t1, IRQ_BIT(IRQ_EDGE)
 	bne	t0, t1, .Lfail

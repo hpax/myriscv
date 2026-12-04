@@ -27,7 +27,7 @@ _print_hex:
 
 	.balign	4
 1:
-	extru	a2, a0, a1, 4
+	pa.extru	a2, a0, a1, 4
 	lxsb	a2, (a3), a2
 	add	a1, a1, -4
 	putcr	a2
@@ -50,7 +50,7 @@ hexdigits:
 	.balign 4
 _print_dec:
 #ifdef WITH_Xpabdds
-	// Convert to and print decimal using the dds instruction.
+	// Convert to and print decimal using the pa.dds instruction.
 	// This is optimized for code size, not performance.
 	beqz	a0, 4f
 
@@ -73,18 +73,18 @@ _print_dec:
 
 	.balign	4
 1:
-	dds.d	a3, a3, a2
-	dds.d	a2, a2, a1
-	dds.b	a1, a1, a0, 0
-	dds.d	a3, a3, a2
-	dds.d	a2, a2, a1
-	dds.b	a1, a1, a0, 1
-	dds.d	a3, a3, a2
-	dds.d	a2, a2, a1
-	dds.b	a1, a1, a0, 2
-	dds.d	a3, a3, a2
-	dds.d	a2, a2, a1
-	dds.b	a1, a1, a0, 3
+	pa.dds.d a3, a3, a2
+	pa.dds.d a2, a2, a1
+	pa.dds.b a1, a1, a0, 0
+	pa.dds.d a3, a3, a2
+	pa.dds.d a2, a2, a1
+	pa.dds.b a1, a1, a0, 1
+	pa.dds.d a3, a3, a2
+	pa.dds.d a2, a2, a1
+	pa.dds.b a1, a1, a0, 2
+	pa.dds.d a3, a3, a2
+	pa.dds.d a2, a2, a1
+	pa.dds.b a1, a1, a0, 3
 	sll	a0, a0, 4
 	add	a4, a4, -4
 	bnez	a4, 1b

@@ -14,11 +14,11 @@ __start:
 	sh3add a2,a0,a1
 	assert_eq a2,34
 #if MYRISCV_WITH_Zbasub
-	sh1sub a2,a1,a0
+	pa.sh1sub a2,a1,a0
 	assert_eq a2,17
-	sh2sub a2,a1,a0
+	pa.sh2sub a2,a1,a0
 	assert_eq a2,37
-	sh3sub a2,a1,a0
+	pa.sh3sub a2,a1,a0
 	assert_eq a2,77
 #endif
 #endif
@@ -72,7 +72,7 @@ __start:
 	sext.h a2,a0
 	assert_eq a2,0xffff8000
 	li a0,0xffff8000
-	zext.h a2,a0
+	pa.zext.h a2,a0
 	assert_eq a2,0x8000
 #endif
 

@@ -208,7 +208,7 @@ const shiftop_t SHIFTOP_SEXTH = { 5'd16, SROT_NONE,  SMPOS_WIMM,  SMASK_UP,   SP
 const shiftop_t SHIFTOP_BCLR  = { 5'bx,  SROT_NONE,  SMPOS_CNT,   SMASK_ONE,  SPOS_ANY,    2'b00 };
 const shiftop_t SHIFTOP_BSET  = { 5'bx,  SROT_NONE,  SMPOS_CNT,   SMASK_ONE,  SPOS_ANY,    2'b01 };
 const shiftop_t SHIFTOP_BINV  = { 5'd1,  SROT_NONE,  SMPOS_CNT,   SMASK_ONE,  SPOS_CWm1,   2'b11 };
-const shiftop_t SHIFTOP_BEXT  = { 5'd1,  SROT_RIGHT, SMPOS_WIMM,  SMASK_UP,   SPOS_ANY,    2'b00 }; // == extru ...,1
+const shiftop_t SHIFTOP_BEXT  = { 5'd1,  SROT_RIGHT, SMPOS_WIMM,  SMASK_UP,   SPOS_ANY,    2'b00 }; // == pa.extru ...,1
 const shiftop_t SHIFTOP_EXTRU = { 5'bx,  SROT_RIGHT, SMPOS_WIMM,  SMASK_UP,   SPOS_ANY,    2'b00 };
 const shiftop_t SHIFTOP_EXTRS = { 5'b0,  SROT_RIGHT, SMPOS_WIMM,  SMASK_UP,   SPOS_CWm1,   2'b10 };
 const shiftop_t SHIFTOP_ZEXTN = { 5'bx,  SROT_NONE,  SMPOS_CNT,   SMASK_UP,   SPOS_ANY,    2'b00 };

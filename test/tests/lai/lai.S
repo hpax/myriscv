@@ -5,7 +5,7 @@
 __start:
 	la a0,la_string
 	jal _print_str
-	lai a0,lai_string
+	pa.lai a0,lai_string
 	jal _print_str
 
 	finish TEST_STOP
@@ -16,4 +16,4 @@ la_string:
 	.asciz "Using la\n\0"
 	.balign 2
 lai_string:
-	.asciz "Using lai\n\0"
+	.asciz "Using pa.lai\n\0"

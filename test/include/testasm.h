@@ -52,7 +52,7 @@
 .macro finishr reg:req
 	sw \reg, STOP, t0
 	li a0,-1
-1:	wfi zero, a0
+1:	pa.wfi zero, a0
 	j 1b
 .endm
 .macro finish status=TEST_STOP

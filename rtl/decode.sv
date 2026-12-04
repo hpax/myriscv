@@ -506,7 +506,7 @@ module decode #(`CONFIG)
      );
 
    // Additional, sequence-dependent
-   decode_seq #(`CFG) seq (
+   decode_seq #(`CFG) pa.seq (
      .rst_n (rst_n), .clk(clk), .d_clken(d_clken), .d_killed(d_killed),
      .d_valid_i (d_valid_i), .op_i(c_op), .op_o(d_op)
      );

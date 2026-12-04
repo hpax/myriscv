@@ -58,7 +58,7 @@ unsigned int __myriscv_dds_b(unsigned int __p, unsigned int __i,
 	    __i >>= __s;
 	    __s = 0;
 	}
-	asm("dds.b %0, %z1, %z2, %3"
+	asm("pa.dds.b %0, %z1, %z2, %3"
 	    : "=r" (__v) : "Jr" (__p), "Jr" (__i), "i" (__s));
 	return __v;
     } else {
@@ -71,7 +71,7 @@ unsigned int __myriscv_dds_d(unsigned int __p, unsigned int __i)
 {
     if (___use_xpaimy(__p, __i, 0)) {
 	unsigned int __v;
-	asm("dds.d %0, %z1, %z2" : "=r" (__v) : "Jr" (__p), "Jr" (__i));
+	asm("pa.dds.d %0, %z1, %z2" : "=r" (__v) : "Jr" (__p), "Jr" (__i));
 	return __v;
     } else {
 	return ___myriscv_dds_const(__p, (__i & 15) >= 5U);
@@ -82,7 +82,7 @@ static inline __attribute__((__const__)) unsigned int
 __myriscv_extru(unsigned int __v, unsigned int __s, unsigned int __w)
 {
     if (___use_xpaimy(__v, __s, 0) && __builtin_constant_p(__w)) {
-	asm("extru %0, %1, %2, %3"
+	asm("pa.extru %0, %1, %2, %3"
 	    : "=r" (__v)
 	    : "Jr" (__v), "Jr" (__s), "i" (__w));
     } else {
@@ -96,7 +96,7 @@ static inline __attribute__((__const__)) int
 __myriscv_extrs(int __v, unsigned int __s, unsigned int __w)
 {
     if (___use_xpaimy(__v, __s, 0) && __builtin_constant_p(__w)) {
-	asm("extrs %0, %1, %2, %3"
+	asm("pa.extrs %0, %1, %2, %3"
 	    : "=r" (__v)
 	    : "Jr" (__v), "Jr" (__s), "i" (__w));
     } else {

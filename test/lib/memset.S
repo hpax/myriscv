@@ -10,7 +10,7 @@
 
 begin_func memset, hot, global
 	mv	t0, a0
-	packb	a1, a1, a1
+	pa.packb	a1, a1, a1
 
 	li	t1, 16
 	bltu	a2, t1, .L_tail
