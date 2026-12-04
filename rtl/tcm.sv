@@ -24,13 +24,20 @@ module tcm #(`CONFIG)
    wire [tcm_size_bits-1:2]	 ia = ibus.a[tcm_size_bits-1:2];
    wire [tcm_size_bits-1:2]	 da = dbus.a[tcm_size_bits-1:2];
 
-   wire			 wren = rst_n & dbus.valid & dbus.wrq;
+   wire				 wren = rst_n & dbus.valid & dbus.wrq;
 
-   localparam		 nwords = 1 << (tcm_size_bits-2);
+   localparam			 nwords = 1 << (tcm_size_bits-2);
+`ifdef ALTERA_RESERVED_QIS
+   // Preserve the external file name so quartus_cdb --update_mif works.
+   // Quartus wants the explicit string "UNUSED" instead of "" if no
+   // initialization file is provided.
+   (* ram_init_file = (TCM_INIT_FILE == "" ? "UNUSED" : TCM_INIT_FILE) *)
+`endif
    reg [3:0][7:0]	 mem[0:nwords-1];
 
-   // Quartus doesn't like init_file begin a parameter here...
-`ifndef SYNTHESIS
+`ifndef ALTERA_RESERVED_QIS
+ `ifndef SYNTHESIS
+   // Simulation
    initial begin : init_tcm
       string init_file;
       if (!$value$plusargs("tcm_init=%s", init_file))
@@ -38,7 +45,8 @@ module tcm #(`CONFIG)
       if (init_file != "")
 	$readmemh(init_file, mem);
    end
-`else
+ `else
+   // Non-Quartus synthesis
    generate
       if (TCM_INIT_FILE != "") begin : init_tcm
 	 initial begin
@@ -46,6 +54,7 @@ module tcm #(`CONFIG)
 	 end
       end
    endgenerate
+ `endif
 `endif
 
    // XXX: clken on the reads breaks something; figure that out

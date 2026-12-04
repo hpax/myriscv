@@ -190,6 +190,9 @@ parameter bit REGFILE_ZERO_INIT		   = 1'b1;
 parameter bit REGFILE_CONTEXT_LSB	   = 1'b0;
 
 // Filename for TCM initialization file, if applicable
+// Quartus MIF or Intel HEX for Quartus synthesis, otherwise $readmemh
+// format. The format difference is annoying, but it allows
+// quartus_cdb --update_mif to replace the content without resynthesis.
 parameter string TCM_INIT_FILE		   = "";
 
 // For simulation only: scaling factor to convert simulation ticks
