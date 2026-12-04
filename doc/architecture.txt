@@ -542,10 +542,10 @@ Register contexts:
 	.sc instructions (which are intended primarity for switching
 	to machine context.) The user context CSR is writable.
 
-	The optional "pa.sys_context" CSR (WITH_sys_context) contains the
+	The optional pa.sys_context CSR (WITH_sys_context) contains the
 	currently executing context. This is set to on interrupts,
 	exceptions or when using the .sc instructions (see below); it
-	is set to user_context when the mret instruction is executed.
+	is set to pa.user_context when the mret instruction is executed.
 	It is a readonly CSR if enabled; the underlying register
 	always exists.
 

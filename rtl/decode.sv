@@ -500,16 +500,16 @@ module decode #(`CONFIG)
 
    // Purely combinatorial decode
    decode_comb #(`CFG) comb (
-     .d_din (d_din), .d_insn_16(d_insn_16),
-     .d_pc (d_pc & PC_MASK), .d_mcontext(d_mcontext), .d_retstack(d_retstack),
-     .op(c_op), .d_pred (d_pred)
-     );
+      .d_din (d_din), .d_insn_16(d_insn_16),
+      .d_pc (d_pc & PC_MASK), .d_mcontext(d_mcontext), .d_retstack(d_retstack),
+      .op(c_op), .d_pred (d_pred)
+   );
 
    // Additional, sequence-dependent
-   decode_seq #(`CFG) pa.seq (
-     .rst_n (rst_n), .clk(clk), .d_clken(d_clken), .d_killed(d_killed),
-     .d_valid_i (d_valid_i), .op_i(c_op), .op_o(d_op)
-     );
+   decode_seq #(`CFG) seq (
+      .rst_n (rst_n), .clk(clk), .d_clken(d_clken), .d_killed(d_killed),
+      .d_valid_i (d_valid_i), .op_i(c_op), .op_o(d_op)
+   );
 endmodule
 
 //
