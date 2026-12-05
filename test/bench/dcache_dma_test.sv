@@ -1,0 +1,267 @@
+// Copyright (C) 2026 H. Peter Anvin <hpa@zytor.com>
+`timescale 1ns/1ps
+
+module dcache_dma_test;
+   logic clk = 0, rst_n = 0, clken = 1;
+   always #5 clk = ~clk;
+   bus_if #(.writeable(1), .cache_ops(1), .posted(1)) dbus();
+   bus_if #(.address_bits(12), .writeable(1), .posted(1)) dmem();
+   logic mem_busy;
+   assign dmem.busy = mem_busy;
+   logic wrq;
+   logic [3:0] wbe;
+   logic [31:0] wdata;
+   logic [1:0] cbo;
+   assign dbus.wrq = wrq;
+   assign dbus.wbe = wbe;
+   assign dbus.wdata = wdata;
+   assign dbus.cbo = cbo;
+
+   logic claim, valid, swrq;
+   logic [11:0] sa;
+   logic [31:0] swdata;
+   logic [3:0] swbe;
+   wire grant, ready, hit;
+   wire [31:0] srdata;
+   dcache_real #(.ram_size_bits(12), .size_bits(4), .WITH_DMA_SNOOP(1)) dut (
+      .rst_n(rst_n), .clk(clk), .clken(clken), .dbus(dbus),
+      .lookup_a_i('0), .lookup_valid_i(1'b0), .lookup_hold_i(1'b0),
+      .lookup_cbo_i('0), .lookup_wrq_i(1'b0),
+      .dma_claim(claim), .dma_grant(grant), .dma_valid(valid),
+      .dma_wrq(swrq), .dma_a(sa), .dma_wdata(swdata), .dma_wbe(swbe),
+      .dma_ready(ready), .dma_hit(hit), .dma_rdata(srdata), .dmem(dmem)
+   );
+
+   bus_if #(.writeable(1), .cache_ops(1), .posted(1)) stub_dbus();
+   bus_if #(.address_bits(12), .writeable(1)) stub_dmem();
+   logic stub_claim, stub_valid;
+   wire stub_grant, stub_ready, stub_hit;
+   wire [31:0] stub_rdata;
+   dcache #(.ram_size_bits(12), .dcache_size_bits(0), .WITH_DMA_SNOOP(1))
+   stub (
+      .rst_n(rst_n), .clk(clk), .clken(1'b1), .dbus(stub_dbus),
+      .lookup_a_i('0), .lookup_valid_i(1'b0), .lookup_hold_i(1'b0),
+      .lookup_cbo_i('0), .lookup_wrq_i(1'b0),
+      .dma_claim(stub_claim), .dma_grant(stub_grant), .dma_valid(stub_valid),
+      .dma_wrq(1'b0), .dma_a('0), .dma_wdata('0), .dma_wbe('0),
+      .dma_ready(stub_ready), .dma_hit(stub_hit), .dma_rdata(stub_rdata),
+      .dmem(stub_dmem)
+   );
+   assign stub_dbus.a = 0;
+   assign stub_dbus.valid = 0;
+   assign stub_dmem.ready = 0;
+   assign stub_dmem.rdata = 0;
+
+   logic [31:0] memory [0:1023];
+   logic mem_hold, mem_pending;
+   logic [11:0] mem_a;
+   logic mem_wrq;
+   logic [31:0] mem_wdata;
+   integer delay_count;
+   always @(posedge clk) begin
+      if (!rst_n) begin
+         mem_pending <= 0;
+         dmem.ready <= 0;
+         dmem.rdata <= 0;
+         delay_count <= 0;
+      end else begin
+         dmem.ready <= 0;
+         if (!mem_pending && dmem.valid && !dmem.ready) begin
+            mem_pending <= 1;
+            mem_a <= dmem.a;
+            mem_wrq <= dmem.wrq;
+            mem_wdata <= dmem.wdata;
+            delay_count <= 2;
+         end else if (mem_pending && !mem_hold) begin
+            if (delay_count != 0)
+              delay_count <= delay_count - 1;
+            else begin
+               if (mem_wrq) memory[mem_a[11:2]] <= mem_wdata;
+               dmem.rdata <= memory[mem_a[11:2]];
+               dmem.ready <= 1;
+               mem_pending <= 0;
+            end
+         end
+      end
+   end
+
+   task automatic check(input bit ok, input string what);
+      if (!ok) begin
+         $error("%s", what);
+         $stop;
+      end
+   endtask
+   always @(negedge clk)
+     if (rst_n && grant)
+       check(!dmem.valid, "CPU memory request during DMA ownership");
+
+   task automatic cpu(input bit write_op, input [31:0] addr,
+                      input [31:0] data, input [3:0] be,
+                      input [1:0] op, output [31:0] result);
+      int count;
+      @(negedge clk);
+      dbus.a = addr;
+      dbus.valid = 1;
+      wrq = write_op;
+      wdata = data;
+      wbe = be;
+      cbo = op;
+      count = 0;
+      do begin
+         @(negedge clk);
+         count++;
+         check(count < 100, "CPU request timed out");
+      end while (dbus.ready !== 1'b1);
+      result = dbus.rdata;
+      dbus.valid = 0;
+      @(negedge clk);
+   endtask
+
+   task automatic acquire;
+      int count;
+      @(negedge clk);
+      claim = 1;
+      count = 0;
+      while (!grant) begin
+         @(negedge clk);
+         count++;
+         check(count < 100, "DMA grant timed out");
+      end
+   endtask
+
+   task automatic snoop(input bit write_op, input [11:0] addr,
+                        input [31:0] data, input [3:0] be,
+                        input bit expected_hit, input [31:0] expected_data);
+      int count;
+      @(negedge clk);
+      valid = 1;
+      swrq = write_op;
+      sa = addr;
+      swdata = data;
+      swbe = be;
+      count = 0;
+      do begin
+         @(negedge clk);
+         count++;
+         check(count <= 4, "DMA response exceeded bound");
+      end while (!ready);
+      check(hit === expected_hit, "DMA hit mismatch");
+      if (!write_op && expected_hit)
+        check(srdata === expected_data, "DMA data mismatch");
+      valid = 0;
+      @(negedge clk);
+   endtask
+
+   task automatic release_dma;
+      @(negedge clk);
+      claim = 0;
+      do @(negedge clk); while (grant);
+      repeat (2) @(negedge clk);
+   endtask
+
+   logic [31:0] result;
+   logic cpu_done;
+   initial begin
+      #50000;
+      $error("DMA cache test timed out");
+      $stop;
+   end
+   initial begin
+      claim = 0; valid = 0; swrq = 0; sa = 0; swdata = 0; swbe = 0;
+      dbus.valid = 0; dbus.a = 0; wrq = 0; wdata = 0; wbe = 0; cbo = 0;
+      mem_hold = 0;
+      mem_busy = 0;
+      stub_claim = 0; stub_valid = 0;
+      for (int i = 0; i < 1024; i++) memory[i] = 32'h12345678;
+      repeat (3) @(negedge clk);
+      rst_n = 1;
+      @(negedge clk);
+      stub_claim = 1;
+      stub_valid = 1;
+      #1;
+      check(stub_grant && !stub_ready, "stub response was combinational");
+      @(negedge clk);
+      check(stub_ready && !stub_hit, "stub did not return a registered miss");
+      stub_valid = 0;
+      stub_claim = 0;
+
+      cpu(1, 32'h40000000, 32'h11223344, 4'hf, 0, result);
+      acquire();
+      snoop(0, 12'h000, 0, 0, 1, 32'h11223344);
+      snoop(0, 12'h010, 0, 0, 0, 0);
+      snoop(1, 12'h000, 32'haabbccdd, 4'b0101, 1, 0);
+      memory[0] = 32'h12bb56dd;
+      snoop(0, 12'h000, 0, 0, 1, 32'h11bb33dd);
+      snoop(1, 12'h000, 32'h88000000, 4'b1000, 1, 0);
+      memory[0] = 32'h88bb56dd;
+      snoop(0, 12'h000, 0, 0, 1, 32'h88bb33dd);
+      snoop(1, 12'h000, 32'h11000000, 4'b1000, 1, 0);
+      memory[0] = 32'h11bb56dd;
+      snoop(1, 12'h010, 32'hffffffff, 4'hf, 0, 0);
+      @(negedge clk);
+      clken = 0;
+      valid = 1;
+      sa = 0;
+      swrq = 0;
+      repeat (4) @(negedge clk);
+      check(grant && !ready, "snoop advanced while clock enable was low");
+      clken = 1;
+      do @(negedge clk); while (!ready);
+      check(hit && srdata === 32'h11bb33dd, "snoop failed after clock pause");
+      valid = 0;
+      @(negedge clk);
+      release_dma();
+      cpu(0, 32'h40000000, 0, 0, 0, result);
+      check(result === 32'h11bb33dd, "CPU did not see DMA update");
+      cpu(0, 32'h40000000, 0, 0, 2'b10, result);
+      repeat (12) @(negedge clk);
+      check(memory[0] === 32'h11bb33dd, "clean lost dirty bytes");
+
+      @(negedge clk);
+      mem_busy = 1;
+      claim = 1;
+      repeat (5) @(negedge clk);
+      check(!grant, "DMA granted while memory has posted work");
+      mem_busy = 0;
+      do @(negedge clk); while (!grant);
+      snoop(0, 12'h000, 0, 0, 1, 32'h11bb33dd);
+      snoop(1, 12'h000, 32'h00006600, 4'b0010, 1, 0);
+      memory[0] = 32'h11bb66dd;
+      snoop(0, 12'h000, 0, 0, 1, 32'h11bb66dd);
+      cpu_done = 0;
+      fork
+         begin
+            cpu(1, 32'h40000000, 32'h01020304, 4'hf, 0, result);
+            cpu_done = 1;
+         end
+         begin
+            repeat (8) @(negedge clk);
+            check(!cpu_done, "CPU store passed DMA ownership");
+            snoop(0, 12'h000, 0, 0, 1, 32'h11bb66dd);
+            check(!dmem.valid, "snoop generated a memory request");
+            release_dma();
+         end
+      join
+      cpu(0, 32'h40000000, 0, 0, 0, result);
+      check(result === 32'h01020304, "CPU store lost after DMA release");
+
+      cpu(1, 32'h40000000, 32'hcafebabe, 4'hf, 0, result);
+      mem_hold = 1;
+      fork
+         begin cpu(0, 32'h40000010, 0, 0, 0, result); end
+         begin
+            wait (mem_pending);
+            @(negedge clk); claim = 1;
+            repeat (8) @(negedge clk);
+            check(!grant, "DMA granted before pending writeback completed");
+            mem_hold = 0;
+            while (!grant) @(negedge clk);
+            snoop(0, 12'h010, 0, 0, 1, 32'h12345678);
+            release_dma();
+         end
+      join
+      check(memory[0] === 32'hcafebabe, "pending eviction was lost");
+      $display("PASS: DMA cache snoop");
+      $finish;
+   end
+endmodule

@@ -111,6 +111,17 @@ module dcache_real
     input cbo_t                   lookup_cbo_i,
     input                         lookup_wrq_i,
 
+    input                         dma_claim,
+    output                        dma_grant,
+    input                         dma_valid,
+    input                         dma_wrq,
+    input [ram_size_bits-1:0]     dma_a,
+    input [31:0]                  dma_wdata,
+    input [3:0]                   dma_wbe,
+    output                        dma_ready,
+    output                        dma_hit,
+    output [31:0]                 dma_rdata,
+
     bus_if.initiator              dmem
     );
 
@@ -163,6 +174,32 @@ module dcache_real
    logic [35:0]         cache_write_data;
 
    state_t              state;
+   logic                replay_valid;
+   logic                dma_claim_q;
+   logic                dma_owned;
+   logic [row_bits-1:0] dma_row_q;
+   logic [tag_bits-1:0] dma_tag_q;
+   logic [31:0]         dma_wdata_q;
+   logic [3:0]          dma_wbe_q;
+   logic                dma_wrq_q;
+   logic                dma_hit_q;
+   logic [31:0]         dma_rdata_q;
+   logic [35:0]         dma_line_q;
+   typedef enum logic [2:0] { DMA_IDLE, DMA_READ, DMA_COMPARE,
+                              DMA_WRITE, DMA_RESP } dma_state_t;
+   dma_state_t          dma_state;
+   // A replay has already been acknowledged and must complete before
+   // ownership can stop new CPU requests.
+   wire                 dma_pause = (dma_claim_q || dma_owned) && !replay_valid &&
+                                    state == S_IDLE;
+   wire                 dma_write = dma_owned && dma_state == DMA_WRITE;
+   wire [row_bits-1:0]  ram_write_row = dma_write ? dma_row_q : cache_write_row;
+   wire [tag_bits-1:0]  ram_write_tag = dma_write ? dma_tag_q : cache_write_tag;
+   wire [35:0]          ram_write_data = dma_write ?
+                         {dma_line_q[35:32],
+                          merge_bytes(dma_line_q[31:0], dma_wdata_q, dma_wbe_q)} :
+                         cache_write_data;
+
    pending_t            pending;
    logic [row_bits-1:0] pending_row;
    logic [tag_bits-1:0] pending_tag;
@@ -200,9 +237,8 @@ module dcache_real
                          lookup_match;
    // A live request without a D-stage lookup holds dbus stable while the
    // synchronous RAM read below prepares a replacement lookup record.
-   wire                 replay_lookup = state == S_IDLE && dbus.valid &&
+   wire                 replay_lookup = state == S_IDLE && !dma_pause && dbus.valid &&
                                         dbus_cacheable && !lookup_valid;
-   logic                replay_valid;
    logic [31:0]         replay_wdata;
    logic [3:0]          replay_wbe;
    wire                 request_valid = dbus.valid || replay_valid;
@@ -274,6 +310,9 @@ module dcache_real
       else
         dbus.ready = 1'b0;
 
+      if (dma_pause)
+        dbus.ready = 1'b0;
+
       dmem.valid = state == S_WRITEBACK || state == S_FILL;
       dmem_wrq = state == S_WRITEBACK;
       dmem_wbe = state == S_WRITEBACK ? 4'b1111 : 4'b0000;
@@ -300,6 +339,8 @@ module dcache_real
          else if (dbus.valid && dbus_cacheable && state == S_IDLE)
            ram_read_row = dbus_row;
       end
+      if (dma_owned && dma_state == DMA_READ)
+        ram_read_row = dma_row_q;
    end
 
    // The cache arrays are true synchronous memories. The D-stage lookup
@@ -308,22 +349,96 @@ module dcache_real
       .clk   (clk),
       .raddr (ram_read_row),
       .rdata (tag_read),
-      .waddr (cache_write_row),
-      .wdata (cache_write_tag),
-      .wren  (cache_write)
+      .waddr (ram_write_row),
+      .wdata (ram_write_tag),
+      .wren  (cache_write || dma_write)
       );
 
    dcache_ram #(.width(36), .address_bits(row_bits)) data_mem (
       .clk   (clk),
       .raddr (ram_read_row),
       .rdata (data_read),
-      .waddr (cache_write_row),
-      .wdata (cache_write_data),
-      .wren  (cache_write)
+      .waddr (ram_write_row),
+      .wdata (ram_write_data),
+      .wren  (cache_write || dma_write)
       );
 
+   generate if (WITH_DMA_SNOOP) begin : dma_snoop
+      assign dma_grant = dma_owned;
+      assign dma_ready = dma_owned && dma_state == DMA_RESP;
+      assign dma_hit = dma_hit_q;
+      assign dma_rdata = dma_rdata_q;
+
+      always @(posedge clk or negedge rst_n)
+        if (!rst_n) begin
+           dma_claim_q <= 1'b0;
+           dma_owned <= 1'b0;
+           dma_state <= DMA_IDLE;
+           dma_row_q <= '0;
+           dma_tag_q <= '0;
+           dma_wdata_q <= '0;
+           dma_wbe_q <= '0;
+           dma_wrq_q <= 1'b0;
+           dma_hit_q <= 1'b0;
+           dma_rdata_q <= '0;
+           dma_line_q <= '0;
+        end else if (clken) begin
+           dma_claim_q <= dma_claim;
+           if (!dma_owned) begin
+              if (dma_claim_q && state == S_IDLE && !cache_write &&
+                  !replay_valid && !dmem.busy)
+                dma_owned <= 1'b1;
+           end else if (!dma_claim && dma_state == DMA_IDLE) begin
+              dma_owned <= 1'b0;
+           end
+           case (dma_state)
+             DMA_IDLE: if (dma_owned && dma_valid) begin
+                dma_row_q <= dma_a[size_bits-1:2];
+                dma_tag_q <= dma_a[ram_size_bits-1:size_bits];
+                dma_wdata_q <= dma_wdata;
+                dma_wbe_q <= dma_wbe;
+                dma_wrq_q <= dma_wrq;
+                dma_state <= DMA_READ;
+             end
+             DMA_READ: dma_state <= DMA_COMPARE;
+             DMA_COMPARE: begin
+                dma_hit_q <= data_read[35] && tag_read == dma_tag_q;
+                dma_rdata_q <= data_read[31:0];
+                dma_line_q <= data_read;
+                // Preserve both valid and dirty on partial DMA writes.
+                dma_state <= dma_wrq_q && data_read[35] &&
+                             tag_read == dma_tag_q ? DMA_WRITE : DMA_RESP;
+             end
+             DMA_WRITE: dma_state <= DMA_RESP;
+             DMA_RESP: dma_state <= DMA_IDLE;
+             default: dma_state <= DMA_IDLE;
+           endcase
+        end
+   end else begin : no_dma_snoop
+      assign dma_claim_q = 1'b0;
+      assign dma_owned = 1'b0;
+      assign dma_state = DMA_IDLE;
+      assign dma_row_q = '0;
+      assign dma_tag_q = '0;
+      assign dma_wdata_q = '0;
+      assign dma_wbe_q = '0;
+      assign dma_wrq_q = 1'b0;
+      assign dma_hit_q = 1'b0;
+      assign dma_rdata_q = '0;
+      assign dma_line_q = '0;
+      assign dma_grant = 1'b0;
+      assign dma_ready = 1'b0;
+      assign dma_hit = 1'b0;
+      assign dma_rdata = '0;
+   end endgenerate
+
    always @(posedge clk) begin
-      if (replay_lookup) begin
+      if (dma_pause) begin
+         lookup_valid <= 1'b0;
+         lookup_cbo <= CBO_NONE;
+         lookup_wrq <= 1'b0;
+         read_bypass <= 1'b0;
+      end else if (replay_lookup) begin
          lookup_a <= dbus.a;
          lookup_valid <= rst_n;
          lookup_cbo <= dbus.cbo;
@@ -378,7 +493,7 @@ module dcache_real
 
         case (state)
           S_IDLE:
-            if (request_valid && lookup_valid) begin
+            if (!dma_pause && request_valid && lookup_valid) begin
                if (lookup_cbo_valid) begin
                   if (start_writeback) begin
                      pending <= lookup_cbo == CBO_CLEAN ?
@@ -503,6 +618,17 @@ module dcache #(`CONFIG)
    input cbo_t		      lookup_cbo_i,
    input		      lookup_wrq_i,
 
+   input                      dma_claim,
+   output                     dma_grant,
+   input                      dma_valid,
+   input                      dma_wrq,
+   input [ram_size_bits-1:0]  dma_a,
+   input [31:0]               dma_wdata,
+   input [3:0]                dma_wbe,
+   output                     dma_ready,
+   output                     dma_hit,
+   output [31:0]              dma_rdata,
+
    bus_if.initiator	      dmem
 );
 
@@ -521,6 +647,16 @@ module dcache #(`CONFIG)
 	 assign dbus.rdata = dmem.rdata;
 	 assign dbus.ready = dmem.ready | cbo_valid(dbus.cbo);
 	 assign dbus.busy  = dmem.busy;
+	 assign dma_grant = WITH_DMA_SNOOP && dma_claim;
+	 reg dma_ready_q;
+	 always @(posedge clk or negedge rst_n)
+	   if (!rst_n)
+	     dma_ready_q <= 1'b0;
+	   else if (clken)
+	     dma_ready_q <= dma_claim && dma_valid;
+	 assign dma_ready = WITH_DMA_SNOOP && dma_ready_q;
+	 assign dma_hit = 1'b0;
+	 assign dma_rdata = '0;
       end
    endgenerate
 endmodule

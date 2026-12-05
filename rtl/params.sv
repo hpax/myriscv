@@ -156,6 +156,8 @@ parameter int          icache_size_bits    = 12;
 // Log2 of dcache capacity in bytes. Cache lines are one 32-bit word.
 // Set to 0 to disable the dcache entirely.
 parameter int          dcache_size_bits    = 12;
+// Enable the external DMA cache-snoop and ownership interface.
+parameter bit          WITH_DMA_SNOOP      = 1'b0;
 
 // What reading from a nonexistent memory spaces returns
 parameter logic [31:0] INVALID_DATA	   = 32'h0000_0000;

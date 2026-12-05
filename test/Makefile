@@ -34,7 +34,7 @@ mem_start  := 0x40000000
 
 .SECONDARY:
 
-.PHONY: all tests bench run $(TESTNAMES) $(addprefix run-,$(TESTNAMES))
+.PHONY: all tests bench run run-dma-ownership $(TESTNAMES) $(addprefix run-,$(TESTNAMES))
 
 LIB = lib/libtest.a
 LIBCSRC = $(wildcard lib/*.c)
@@ -49,6 +49,13 @@ bench:
 	$(MAKE) -C $(BENCH)
 
 run: $(addprefix run-,$(TESTNAMES))
+
+run-dma-ownership: memory
+	$(MAKE) -C $(BENCH) run TEST=memory \
+		TCM_INIT_FILE=$(abspath tests/memory/memory.tcm.hex) \
+		MEM_INIT_FILE=$(abspath tests/memory/memory.mem.hex) \
+		VSIMOPT='-c -onfinish stop -voptargs=+acc \
+			-G/test/cpu/WITH_DMA_SNOOP=1 -do dma_ownership.tcl'
 
 define test-rule
 $(1): tests/$(1)/$(1).tcm.hex tests/$(1)/$(1).mem.hex
