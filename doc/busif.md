@@ -106,6 +106,54 @@ standard transaction buses.
 Run the interface default/override regression with
 `make -C test/bench check-busif`.
 
+### DMA data-cache snooping
+
+`WITH_DMA_SNOOP` enables the optional synchronous DMA interface on
+`myriscv`; it defaults to zero. With the feature disabled, its outputs
+are zero. With no data cache or no RAM, an enabled interface grants
+ownership and returns a miss.
+
+The memory controller asserts `dma_claim` and waits for `dma_grant`
+before taking exclusive ownership of the memory controller. Until the
+grant, it must allow earlier CPU memory requests and posted operations to
+complete. The cache stops accepting new cacheable CPU requests, drains
+its pending cache writeback or fill and scheduled RAM write, then grants
+ownership. Grant latency therefore depends on external memory progress.
+The controller must also drain any independently outstanding or posted
+external-memory transactions before starting DMA.
+
+While `dma_grant` is asserted, the controller may perform the memory
+transaction and the cache snoop in parallel. It holds `dma_claim` until
+the snoop is complete and the memory transaction is globally observable,
+then releases it. This prevents a CPU cache access, fill, or writeback
+from racing the DMA transaction. `dma_valid`, `dma_a`, `dma_wrq`,
+`dma_wdata`, and `dma_wbe` are the request; `dma_ready`, `dma_hit`, and
+`dma_rdata` are the response. Their valid/ready behavior follows the
+standard bus protocol. The controller must not release ownership with a
+snoop request still in flight, and must finish each DMA memory transaction
+before initiating the next one.
+
+The snoop is word-addressed using the low `ram_size_bits` address bits.
+It reports a hit only for a valid matching line, whether clean or dirty.
+For reads, a hit returns the cache data and a miss leaves `dma_rdata`
+undefined. The controller selects that data over its memory read on a
+hit. Writes update enabled bytes of a matching cache line without
+allocating on a miss. The controller must also perform the DMA write to
+memory. A clean line remains clean; a dirty line remains dirty so its
+other bytes cannot be lost. A snoop never initiates a memory transaction.
+
+Once ownership is granted, a request presented to an idle snoop port
+receives a response within three enabled clock cycles after its sampling
+edge, independent of external-memory latency. Consecutive requests may
+wait an additional cycle for the previous response to retire. Clock
+cycles with `clken` low do not count. The interface does not invalidate
+LR/SC reservations; DMA and LR/SC are not coherent.
+
+DMA memory writes must still generate the external `mem.inval` snoop for
+instruction-cache invalidation. The directed data-cache regression runs
+with `make -C test/bench check-dcache-dma`; the full-core ownership
+regression runs with `make -C test run-dma-ownership`.
+
 ## Bus specification
 
 At the current time, there is no support for bus clocks ≠ core clocks,
