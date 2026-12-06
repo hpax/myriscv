@@ -222,13 +222,13 @@ module dcache_real
    wire [tag_bits-1:0]  lookup_addr_tag =
                          lookup_a[ram_size_bits-1:size_bits];
    wire [tag_bits-1:0]  lookup_tag =
-                         (read_bypass ||
-                          (cache_write && cache_write_row == lookup_row)) ?
-                         cache_write_tag : tag_read;
+                         (cache_write && cache_write_row == lookup_row) ?
+                         cache_write_tag :
+                         read_bypass ? read_bypass_tag : tag_read;
    wire [35:0]          lookup_data =
-                         (read_bypass ||
-                          (cache_write && cache_write_row == lookup_row)) ?
-                         cache_write_data : data_read;
+                         (cache_write && cache_write_row == lookup_row) ?
+                         cache_write_data :
+                         read_bypass ? read_bypass_data : data_read;
    wire                 lookup_cbo_valid = cbo_valid(lookup_cbo);
    wire                 lookup_write = lookup_wrq && !lookup_cbo_valid;
    wire                 lookup_match = lookup_car ||
@@ -464,7 +464,7 @@ module dcache_real
          lookup_valid <= lookup_valid;
          lookup_cbo <= lookup_cbo;
          lookup_wrq <= lookup_wrq;
-         read_bypass <= read_bypass;
+         read_bypass <= cache_write && cache_write_row == lookup_row;
       end else begin
          lookup_valid <= 1'b0;
          lookup_cbo <= CBO_NONE;

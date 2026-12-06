@@ -18,6 +18,8 @@ module dcache_dma_test;
    assign dbus.cbo = cbo;
 
    logic claim, valid, swrq;
+   logic [31:0] lookup_a;
+   logic lookup_valid, lookup_hold, lookup_wrq;
    logic [11:0] sa;
    logic [31:0] swdata;
    logic [3:0] swbe;
@@ -25,8 +27,8 @@ module dcache_dma_test;
    wire [31:0] srdata;
    dcache_real #(.ram_size_bits(12), .size_bits(4), .WITH_DMA_SNOOP(1)) dut (
       .rst_n(rst_n), .clk(clk), .clken(clken), .dbus(dbus),
-      .lookup_a_i('0), .lookup_valid_i(1'b0), .lookup_hold_i(1'b0),
-      .lookup_cbo_i('0), .lookup_wrq_i(1'b0),
+      .lookup_a_i(lookup_a), .lookup_valid_i(lookup_valid), .lookup_hold_i(lookup_hold),
+      .lookup_cbo_i('0), .lookup_wrq_i(lookup_wrq),
       .dma_claim(claim), .dma_grant(grant), .dma_valid(valid),
       .dma_wrq(swrq), .dma_a(sa), .dma_wdata(swdata), .dma_wbe(swbe),
       .dma_ready(ready), .dma_hit(hit), .dma_rdata(srdata), .dmem(dmem)
@@ -169,6 +171,7 @@ module dcache_dma_test;
    initial begin
       claim = 0; valid = 0; swrq = 0; sa = 0; swdata = 0; swbe = 0;
       dbus.valid = 0; dbus.a = 0; wrq = 0; wdata = 0; wbe = 0; cbo = 0;
+      lookup_a = 0; lookup_valid = 0; lookup_hold = 0; lookup_wrq = 0;
       mem_hold = 0;
       mem_busy = 0;
       stub_claim = 0; stub_valid = 0;
@@ -353,6 +356,56 @@ module dcache_dma_test;
          end
       join
       check(result === 32'h12345678, "paused clean fill was lost");
+
+      cpu(0, 32'h40000080, 0, 0, 0, result);
+      cpu(0, 32'h40000084, 0, 0, 0, result);
+      @(negedge clk);
+      lookup_a = 32'h40000080; lookup_valid = 1; lookup_wrq = 1;
+      @(negedge clk);
+      dbus.a = 32'h40000080; dbus.valid = 1; wrq = 1;
+      wdata = 32'h000000aa; wbe = 4'b0001;
+      lookup_a = 32'h40000084;
+      #1; check(dbus.ready, "first pipelined store stalled");
+      @(negedge clk);
+      dbus.a = 32'h40000084; wdata = 32'h0000bb00; wbe = 4'b0010;
+      lookup_a = 32'h40000080;
+      #1; check(dbus.ready, "second pipelined store stalled");
+      @(negedge clk);
+      dbus.a = 32'h40000080; wdata = 32'h00cc0000; wbe = 4'b0100;
+      lookup_valid = 0;
+      #1; check(dbus.ready, "third pipelined store stalled");
+      @(negedge clk);
+      dbus.valid = 0;
+      @(negedge clk);
+      cpu(0, 32'h40000080, 0, 0, 0, result);
+      check(result === 32'h12cc56aa, "pipelined store forwarding lost data");
+      cpu(0, 32'h40000084, 0, 0, 0, result);
+      check(result === 32'h1234bb78, "pipelined store changed another row");
+
+      cpu(0, 32'h400000a0, 0, 0, 0, result);
+      cpu(0, 32'h400000a4, 0, 0, 0, result);
+      @(negedge clk);
+      lookup_a = 32'h400000a0; lookup_valid = 1; lookup_wrq = 1;
+      @(negedge clk);
+      dbus.a = 32'h400000a0; dbus.valid = 1; wrq = 1;
+      wdata = 32'h000000aa; wbe = 4'b0001;
+      lookup_a = 32'h400000a4;
+      #1; check(dbus.ready, "first held-lookup store stalled");
+      @(negedge clk);
+      dbus.a = 32'h400000a4; wdata = 32'h0000bb00; wbe = 4'b0010;
+      lookup_a = 32'h400000a0;
+      #1; check(dbus.ready, "second held-lookup store stalled");
+      @(negedge clk);
+      dbus.valid = 0; lookup_valid = 0; lookup_hold = 1;
+      @(negedge clk);
+      dbus.a = 32'h400000a0; dbus.valid = 1;
+      wdata = 32'h00cc0000; wbe = 4'b0100;
+      #1; check(dbus.ready, "held lookup stalled");
+      @(negedge clk);
+      dbus.valid = 0; lookup_hold = 0;
+      @(negedge clk);
+      cpu(0, 32'h400000a0, 0, 0, 0, result);
+      check(result === 32'h12cc56aa, "held lookup lost forwarded data");
       $display("PASS: DMA cache snoop");
       $finish;
    end
