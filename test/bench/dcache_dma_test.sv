@@ -255,12 +255,40 @@ module dcache_dma_test;
             repeat (8) @(negedge clk);
             check(!grant, "DMA granted before pending writeback completed");
             mem_hold = 0;
+            do @(negedge clk); while (!dmem.ready);
+            check(dmem.wrq && !grant, "DMA preempted the writeback");
+            @(negedge clk);
+            check(!grant, "DMA granted before the following fill");
+            do @(negedge clk); while (!dmem.ready);
+            check(!dmem.wrq && !grant, "DMA preempted the fill");
             while (!grant) @(negedge clk);
             snoop(0, 12'h010, 0, 0, 1, 32'h12345678);
             release_dma();
          end
       join
       check(memory[0] === 32'hcafebabe, "pending eviction was lost");
+
+      cpu(1, 32'h40000010, 32'hdeadbeef, 4'hf, 0, result);
+      fork
+         begin cpu(0, 32'h40000020, 0, 0, 0, result); end
+         begin
+            int cycles, responses;
+            @(negedge clk); claim = 1;
+            cycles = 0;
+            responses = 0;
+            while (!grant) begin
+               @(negedge clk);
+               cycles++;
+               if (dmem.ready) responses++;
+               // This memory model completes each request within 7 cycles.
+               check(cycles <= 2*7 + 4, "dirty replay exceeded grant bound");
+            end
+            check(responses == 2, "dirty replay did not drain both requests");
+            snoop(0, 12'h020, 0, 0, 1, 32'h12345678);
+            release_dma();
+         end
+      join
+      check(memory[4] === 32'hdeadbeef, "replayed eviction was lost");
       $display("PASS: DMA cache snoop");
       $finish;
    end

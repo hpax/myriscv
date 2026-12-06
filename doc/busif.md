@@ -113,14 +113,61 @@ Run the interface default/override regression with
 are zero. With no data cache or no RAM, an enabled interface grants
 ownership and returns a miss.
 
-The memory controller asserts `dma_claim` and waits for `dma_grant`
-before taking exclusive ownership of the memory controller. Until the
-grant, it must allow earlier CPU memory requests and posted operations to
-complete. The cache stops accepting new cacheable CPU requests, drains
-its pending cache writeback or fill and scheduled RAM write, then grants
-ownership. Grant latency therefore depends on external memory progress.
-The controller must also drain any independently outstanding or posted
-external-memory transactions before starting DMA.
+The memory controller asserts `dma_claim` and holds it until the DMA
+operation is finished. With a data cache, it waits for `dma_grant`
+before starting the DMA memory transaction or snoop. The cache then
+blocks new cacheable CPU requests until ownership is released. Until the
+grant, the controller must allow earlier CPU memory requests and posted
+operations to complete.
+
+The grant covers the data cache, not the memory arbiter: an instruction
+fetch can already be in progress or arrive while DMA owns the cache. The
+controller must drain any independently outstanding or posted external
+memory transactions before starting DMA and must defer new CPU memory
+transactions while DMA has exclusive ownership. With no data cache,
+`dma_grant` simply follows `dma_claim`; it neither drains nor blocks CPU
+memory requests. The controller must do that itself before DMA, even
+though every snoop will miss. With no RAM, the grant likewise follows the
+claim and every snoop misses.
+
+#### Grant latency and priority
+
+The claim is registered. A CPU lookup or replay accepted before the
+registered claim takes effect must finish, as must a scheduled cache RAM
+write. A miss can require a dirty victim writeback **followed by** a
+fill; a clean miss needs only a fill. A CBO or cache-as-RAM write can also
+require a writeback. The grant additionally waits for `mem.busy` to clear.
+The core's memory arbiter gives data requests priority when idle, but
+cannot preempt an instruction request already in progress, and inserts
+an idle cycle between transactions.
+
+For a continuously enabled, reset-free core with an initially unowned
+cache and a continuously asserted claim, a conservative cache-side bound
+from the edge sampling the claim to grant assertion is `2*R + B + 4`
+CPU cycles, where:
+
+- `R` bounds the remaining time to a sampled `dmem.ready` for each
+  pending or newly asserted data-memory transaction. It must include
+  arbiter latency, any earlier instruction transaction, controller
+  arbitration, and memory response time.
+- `B` bounds the time after the last such response, or after the claim
+  if none is needed, until `mem.busy` becomes and remains low through
+  the grant. It includes all relevant posted work.
+
+The four-cycle allowance covers claim/lookup registration, completion
+and cache RAM write, and grant registration. This is a conservative
+controller-dependent bound, not an end-to-end pin-to-pin guarantee.
+Deasserted `clken`, unbounded memory or posted work, or starvation of a
+CPU transaction makes the wall-clock grant delay unbounded. The bound
+also excludes independently outstanding instruction transactions that
+the controller must drain after grant.
+
+A high-priority DMA claimant must not prevent CPU requests needed to
+reach the grant from completing: doing so can deadlock. In particular,
+the controller must permit both the writeback and the following fill of
+an already accepted dirty miss, even when DMA has higher real-time
+priority. The current design does not guarantee a high-priority DMA
+deadline independent of CPU memory progress.
 
 While `dma_grant` is asserted, the controller may perform the memory
 transaction and the cache snoop in parallel. It holds `dma_claim` until
@@ -148,6 +195,29 @@ edge, independent of external-memory latency. Consecutive requests may
 wait an additional cycle for the previous response to retire. Clock
 cycles with `clken` low do not count. The interface does not invalidate
 LR/SC reservations; DMA and LR/SC are not coherent.
+
+For end-to-end timing, add claim synchronization and pin/register
+overheads, the grant delay, and any remaining controller drain to the
+longer of the post-grant snoop and DMA memory response, plus response
+selection and output staging. The parallel maximum applies only where the
+controller actually overlaps the memory transaction and snoop. A memory
+latency bound for a highest-priority DMA request is not automatically a
+bound for the CPU transactions needed before grant.
+
+Starting the SDRAM transaction *before* grant requires additional
+controller mechanisms not provided by this interface. For example, an
+early read can become stale if a dirty line is written back and evicted
+before the snoop reports a miss; an early write can be overwritten by a
+later CPU writeback. Such speculation needs appropriate conflict
+detection, validation/retry, or equivalent ordering; a speculative
+write must not become globally visible prematurely.
+
+Ownership prevents cache/memory incoherence during the DMA transaction;
+it does not eliminate application-level RAW, WAR, or WAW races between
+CPU and DMA accesses. CPU transactions remain ordered with respect to
+CPU transactions, and DMA transactions with respect to DMA transactions.
+Software must use the appropriate synchronization, including `FENCE`
+where required; LR/SC coherence with DMA is not provided.
 
 DMA memory writes must still generate the external `mem.inval` snoop for
 instruction-cache invalidation. The directed data-cache regression runs
