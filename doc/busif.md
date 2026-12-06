@@ -203,8 +203,16 @@ For reads, a hit returns the cache data and a miss leaves `dma_rdata`
 undefined. The controller selects that data over its memory read on a
 hit. Writes update enabled bytes of a matching cache line without
 allocating on a miss. The controller must also perform the DMA write to
-memory. A clean line remains clean; a dirty line remains dirty so its
-other bytes cannot be lost. A snoop never initiates a memory transaction.
+memory. A clean line remains clean; a dirty line retains its per-byte
+dirty mask, including bytes updated by DMA that were already dirty. A
+snoop never initiates a memory transaction.
+
+CPU stores mark their enabled bytes dirty. Eviction, `CBO_CLEAN`, and
+`CBO_FLUSH` write back only those bytes using `dmem.wbe`; the memory
+controller must honor the byte enables. This prevents a writeback from
+overwriting independently modified clean bytes. It does not by itself
+order CPU and DMA writes to the same byte or make early speculative DMA
+transactions safe.
 
 Once ownership is granted, a request presented to an idle snoop port
 receives a response within three enabled clock cycles after its sampling
