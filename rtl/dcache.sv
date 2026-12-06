@@ -136,6 +136,7 @@ module dcache_real
 
    localparam int row_bits = size_bits - 2;
    localparam int tag_bits = ram_size_bits - size_bits;
+   localparam int meta_bits = tag_bits + 5;
    localparam int rows = 1 << row_bits;
 
    typedef enum logic [2:0] {
@@ -153,26 +154,24 @@ module dcache_real
       P_CAR_WRITE
    } pending_t;
 
-   // A 36-bit block maps directly to the maximum-width byte-enabled RAM
-   // primitive. Bits [35:34] hold {valid, dirty}; [31:0] hold cache data.
-   // The D-stage lookup is available while its operation is in E.
+   // The tag RAM stores {valid, dirty byte mask, address tag}.
    logic [31:0]         lookup_a;
    logic                lookup_valid;
    cbo_t                lookup_cbo;
    logic                lookup_wrq;
    logic [row_bits-1:0] ram_read_row;
-   wire [tag_bits-1:0]  tag_read;
-   wire [35:0]          data_read;
+   wire [meta_bits-1:0] tag_read;
+   wire [31:0]          data_read;
    logic                read_bypass;
-   logic [tag_bits-1:0] read_bypass_tag;
-   logic [35:0]         read_bypass_data;
+   logic [meta_bits-1:0] read_bypass_tag;
+   logic [31:0]         read_bypass_data;
 
    // Writes are scheduled after accepting a dbus transaction and applied by
    // the cache arrays' write port on the following rising edge.
    logic                cache_write;
    logic [row_bits-1:0] cache_write_row;
-   logic [tag_bits-1:0] cache_write_tag;
-   logic [35:0]         cache_write_data;
+   logic [meta_bits-1:0] cache_write_tag;
+   logic [31:0]         cache_write_data;
 
    state_t              state;
    logic                replay_valid;
@@ -185,7 +184,8 @@ module dcache_real
    logic                dma_wrq_q;
    logic                dma_hit_q;
    logic [31:0]         dma_rdata_q;
-   logic [35:0]         dma_line_q;
+   logic [meta_bits-1:0] dma_meta_q;
+   logic [31:0]         dma_line_q;
    typedef enum logic [2:0] { DMA_IDLE, DMA_READ, DMA_COMPARE,
                               DMA_WRITE, DMA_RESP } dma_state_t;
    dma_state_t          dma_state;
@@ -195,10 +195,9 @@ module dcache_real
                                     state == S_IDLE;
    wire                 dma_write = dma_owned && dma_state == DMA_WRITE;
    wire [row_bits-1:0]  ram_write_row = dma_write ? dma_row_q : cache_write_row;
-   wire [tag_bits-1:0]  ram_write_tag = dma_write ? dma_tag_q : cache_write_tag;
-   wire [35:0]          ram_write_data = dma_write ?
-                         {dma_line_q[35:32],
-                          merge_bytes(dma_line_q[31:0], dma_wdata_q, dma_wbe_q)} :
+   wire [meta_bits-1:0] ram_write_tag = dma_write ? dma_meta_q : cache_write_tag;
+   wire [31:0]          ram_write_data = dma_write ?
+                         merge_bytes(dma_line_q, dma_wdata_q, dma_wbe_q) :
                          cache_write_data;
 
    pending_t            pending;
@@ -208,6 +207,7 @@ module dcache_real
    logic [3:0]          pending_wbe;
    logic                pending_wrq;
    logic [tag_bits-1:0] pending_evict_tag;
+   logic [3:0]          pending_evict_wbe;
    logic [31:0]         pending_evict_data;
    logic [31:0]         done_rdata;
 
@@ -221,20 +221,23 @@ module dcache_real
    wire                 lookup_car = lookup_a[car_bit];
    wire [tag_bits-1:0]  lookup_addr_tag =
                          lookup_a[ram_size_bits-1:size_bits];
-   wire [tag_bits-1:0]  lookup_tag =
+   wire [meta_bits-1:0] lookup_meta =
                          (cache_write && cache_write_row == lookup_row) ?
                          cache_write_tag :
                          read_bypass ? read_bypass_tag : tag_read;
-   wire [35:0]          lookup_data =
+   wire [tag_bits-1:0]  lookup_tag = lookup_meta[tag_bits-1:0];
+   wire [3:0]           lookup_dirty = lookup_meta[tag_bits+3:tag_bits];
+   wire                 lookup_line_valid = lookup_meta[tag_bits+4];
+   wire [31:0]          lookup_data =
                          (cache_write && cache_write_row == lookup_row) ?
                          cache_write_data :
                          read_bypass ? read_bypass_data : data_read;
    wire                 lookup_cbo_valid = cbo_valid(lookup_cbo);
    wire                 lookup_write = lookup_wrq && !lookup_cbo_valid;
    wire                 lookup_match = lookup_car ||
-                         (lookup_data[35] &&
+                         (lookup_line_valid &&
                           lookup_tag == lookup_addr_tag);
-   wire                 cbo_match = lookup_car ? lookup_data[35] :
+   wire                 cbo_match = lookup_car ? lookup_line_valid :
                          lookup_match;
    // A live request without a D-stage lookup holds dbus stable while the
    // synchronous RAM read below prepares a replacement lookup record.
@@ -284,13 +287,13 @@ module dcache_real
 
       if (lookup_valid && state == S_IDLE) begin
          if (lookup_cbo_valid) begin
-            start_writeback = cbo_match && lookup_data[34] &&
+            start_writeback = cbo_match && (|lookup_dirty) &&
                               (lookup_cbo == CBO_CLEAN ||
                                lookup_cbo == CBO_FLUSH);
          end else if (lookup_car && lookup_write) begin
-            start_writeback = lookup_data[34];
+            start_writeback = |lookup_dirty;
          end else if (!lookup_match) begin
-            start_writeback = lookup_data[35] && lookup_data[34];
+            start_writeback = lookup_line_valid && (|lookup_dirty);
             start_fill = !start_writeback;
          end
       end
@@ -316,7 +319,7 @@ module dcache_real
 
       dmem.valid = state == S_WRITEBACK || state == S_FILL;
       dmem_wrq = state == S_WRITEBACK;
-      dmem_wbe = state == S_WRITEBACK ? 4'b1111 : 4'b0000;
+      dmem_wbe = state == S_WRITEBACK ? pending_evict_wbe : 4'b0000;
       dmem_wdata = pending_evict_data;
       dmem.a = state == S_WRITEBACK ?
                { pending_evict_tag, pending_row, 2'b00 } :
@@ -347,7 +350,7 @@ module dcache_real
 
    // The cache arrays are true synchronous memories. The D-stage lookup
    // avoids a half-cycle path from the RAM outputs to dbus.ready.
-   dcache_ram #(.width(tag_bits), .address_bits(row_bits)) tag_mem (
+   dcache_ram #(.width(meta_bits), .address_bits(row_bits)) tag_mem (
       .clk   (clk),
       .raddr (ram_read_row),
       .rdata (tag_read),
@@ -356,7 +359,7 @@ module dcache_real
       .wren  (cache_write || dma_write)
       );
 
-   dcache_ram #(.width(36), .address_bits(row_bits)) data_mem (
+   dcache_ram #(.width(32), .address_bits(row_bits)) data_mem (
       .clk   (clk),
       .raddr (ram_read_row),
       .rdata (data_read),
@@ -383,6 +386,7 @@ module dcache_real
            dma_wrq_q <= 1'b0;
            dma_hit_q <= 1'b0;
            dma_rdata_q <= '0;
+           dma_meta_q <= '0;
            dma_line_q <= '0;
         end else if (clken) begin
            dma_claim_q <= dma_claim;
@@ -405,12 +409,15 @@ module dcache_real
              end
              DMA_READ: dma_state <= DMA_COMPARE;
              DMA_COMPARE: begin
-                dma_hit_q <= data_read[35] && tag_read == dma_tag_q;
-                dma_rdata_q <= data_read[31:0];
+                dma_hit_q <= tag_read[tag_bits+4] &&
+                             tag_read[tag_bits-1:0] == dma_tag_q;
+                dma_rdata_q <= data_read;
+                dma_meta_q <= tag_read;
                 dma_line_q <= data_read;
                 // Preserve both valid and dirty on partial DMA writes.
-                dma_state <= dma_wrq_q && data_read[35] &&
-                             tag_read == dma_tag_q ? DMA_WRITE : DMA_RESP;
+                dma_state <= dma_wrq_q && tag_read[tag_bits+4] &&
+                             tag_read[tag_bits-1:0] == dma_tag_q ?
+                             DMA_WRITE : DMA_RESP;
              end
              DMA_WRITE: dma_state <= DMA_RESP;
              DMA_RESP: dma_state <= DMA_IDLE;
@@ -428,6 +435,7 @@ module dcache_real
       assign dma_wrq_q = 1'b0;
       assign dma_hit_q = 1'b0;
       assign dma_rdata_q = '0;
+      assign dma_meta_q = '0;
       assign dma_line_q = '0;
       assign dma_grant = 1'b0;
       assign dma_ready = 1'b0;
@@ -485,6 +493,7 @@ module dcache_real
         pending_wbe <= 'x;
         pending_wrq <= 1'b0;
         pending_evict_tag <= 'x;
+        pending_evict_wbe <= 'x;
         pending_evict_data <= 'x;
         done_rdata <= 'x;
         cache_write <= 1'b0;
@@ -503,6 +512,7 @@ module dcache_real
                                 P_CBO_CLEAN : P_CBO_FLUSH;
                      pending_row <= lookup_row;
                      pending_evict_tag <= lookup_tag;
+                     pending_evict_wbe <= lookup_dirty;
                      pending_evict_data <= lookup_data[31:0];
                      state <= S_WRITEBACK;
                   end else if (cbo_match &&
@@ -510,9 +520,8 @@ module dcache_real
                                 lookup_cbo == CBO_FLUSH)) begin
                      cache_write <= 1'b1;
                      cache_write_row <= lookup_row;
-                     cache_write_tag <= lookup_tag;
-                     cache_write_data <= { 2'b00, 2'b00,
-                                           lookup_data[31:0] };
+                     cache_write_tag <= { 1'b0, 4'b0, lookup_tag };
+                     cache_write_data <= lookup_data;
                   end
                end else if (lookup_car && lookup_write) begin
                   if (start_writeback) begin
@@ -521,16 +530,15 @@ module dcache_real
                      pending_wdata <= request_wdata;
                      pending_wbe <= request_wbe;
                      pending_evict_tag <= lookup_tag;
+                     pending_evict_wbe <= lookup_dirty;
                      pending_evict_data <= lookup_data[31:0];
                      state <= S_WRITEBACK;
                   end else begin
                      cache_write <= 1'b1;
                      cache_write_row <= lookup_row;
-                     cache_write_tag <= lookup_tag;
-                     cache_write_data <=
-                       { 2'b00, 2'b00,
-                         merge_bytes(lookup_data[31:0], request_wdata,
-                                     request_wbe) };
+                     cache_write_tag <= { 1'b0, 4'b0, lookup_tag };
+                     cache_write_data <= merge_bytes(lookup_data, request_wdata,
+                                                     request_wbe);
                   end
                end else if (!lookup_match) begin
                   pending <= P_MISS;
@@ -540,6 +548,7 @@ module dcache_real
                   pending_wbe <= request_wbe;
                   pending_wrq <= lookup_write;
                   pending_evict_tag <= lookup_tag;
+                  pending_evict_wbe <= lookup_dirty;
                   pending_evict_data <= lookup_data[31:0];
                   state <= start_writeback ? S_WRITEBACK :
                            WITH_DMA_SNOOP && (dma_claim || dma_claim_q) ?
@@ -547,11 +556,10 @@ module dcache_real
                end else if (lookup_write) begin
                   cache_write <= 1'b1;
                   cache_write_row <= lookup_row;
-                  cache_write_tag <= lookup_tag;
-                  cache_write_data <=
-                    { 2'b11, 2'b00,
-                      merge_bytes(lookup_data[31:0], request_wdata,
-                                  request_wbe) };
+                  cache_write_tag <= { 1'b1, lookup_dirty | request_wbe,
+                                       lookup_tag };
+                  cache_write_data <= merge_bytes(lookup_data, request_wdata,
+                                                  request_wbe);
                end
             end
 
@@ -564,27 +572,23 @@ module dcache_real
                  P_CBO_CLEAN: begin
                     cache_write <= 1'b1;
                     cache_write_row <= pending_row;
-                    cache_write_tag <= pending_evict_tag;
-                    cache_write_data <= { 2'b10, 2'b00,
-                                          pending_evict_data };
+                    cache_write_tag <= { 1'b1, 4'b0, pending_evict_tag };
+                    cache_write_data <= pending_evict_data;
                     state <= S_IDLE;
                  end
                  P_CBO_FLUSH: begin
                     cache_write <= 1'b1;
                     cache_write_row <= pending_row;
-                    cache_write_tag <= pending_evict_tag;
-                    cache_write_data <= { 2'b00, 2'b00,
-                                          pending_evict_data };
+                    cache_write_tag <= { 1'b0, 4'b0, pending_evict_tag };
+                    cache_write_data <= pending_evict_data;
                     state <= S_IDLE;
                  end
                  P_CAR_WRITE: begin
                     cache_write <= 1'b1;
                     cache_write_row <= pending_row;
-                    cache_write_tag <= pending_evict_tag;
-                    cache_write_data <=
-                      { 2'b00, 2'b00,
-                        merge_bytes(pending_evict_data, pending_wdata,
-                                    pending_wbe) };
+                    cache_write_tag <= { 1'b0, 4'b0, pending_evict_tag };
+                    cache_write_data <= merge_bytes(pending_evict_data,
+                                                    pending_wdata, pending_wbe);
                     state <= S_DONE;
                  end
                endcase
@@ -599,12 +603,12 @@ module dcache_real
             if (dmem.ready) begin
                cache_write <= 1'b1;
                cache_write_row <= pending_row;
-               cache_write_tag <= pending_tag;
-               cache_write_data <=
-                 { 1'b1, pending_wrq, 2'b00,
-                   pending_wrq ?
-                   merge_bytes(dmem.rdata, pending_wdata, pending_wbe) :
-                   dmem.rdata };
+               cache_write_tag <= { 1'b1,
+                                    pending_wrq ? pending_wbe : 4'b0,
+                                    pending_tag };
+               cache_write_data <= pending_wrq ?
+                                   merge_bytes(dmem.rdata, pending_wdata,
+                                               pending_wbe) : dmem.rdata;
                done_rdata <= dmem.rdata;
                state <= pending_wrq ? S_IDLE : S_DONE;
             end

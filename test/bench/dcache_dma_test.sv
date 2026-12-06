@@ -58,7 +58,10 @@ module dcache_dma_test;
    logic mem_hold, mem_pending;
    logic [11:0] mem_a;
    logic mem_wrq;
+   logic [3:0] mem_wbe;
    logic [31:0] mem_wdata;
+   logic [3:0] last_write_wbe;
+   integer write_count;
    integer delay_count;
    always @(posedge clk) begin
       if (!rst_n) begin
@@ -66,19 +69,28 @@ module dcache_dma_test;
          dmem.ready <= 0;
          dmem.rdata <= 0;
          delay_count <= 0;
+         last_write_wbe <= 0;
+         write_count <= 0;
       end else begin
          dmem.ready <= 0;
          if (!mem_pending && dmem.valid && !dmem.ready) begin
             mem_pending <= 1;
             mem_a <= dmem.a;
             mem_wrq <= dmem.wrq;
+            mem_wbe <= dmem.wbe;
             mem_wdata <= dmem.wdata;
             delay_count <= 2;
          end else if (mem_pending && !mem_hold) begin
             if (delay_count != 0)
               delay_count <= delay_count - 1;
             else begin
-               if (mem_wrq) memory[mem_a[11:2]] <= mem_wdata;
+               if (mem_wrq) begin
+                  for (int i = 0; i < 4; i++)
+                    if (mem_wbe[i])
+                      memory[mem_a[11:2]][i*8 +: 8] <= mem_wdata[i*8 +: 8];
+                  last_write_wbe <= mem_wbe;
+                  write_count <= write_count + 1;
+               end
                dmem.rdata <= memory[mem_a[11:2]];
                dmem.ready <= 1;
                mem_pending <= 0;
@@ -357,6 +369,47 @@ module dcache_dma_test;
       join
       check(result === 32'h12345678, "paused clean fill was lost");
 
+      cpu(1, 32'h40000040, 32'h000000aa, 4'b0001, 0, result);
+      cpu(1, 32'h40000040, 32'h00bb0000, 4'b0100, 0, result);
+      memory[16] = 32'hcc34dd78;
+      cpu(0, 32'h40000050, 0, 0, 0, result);
+      check(last_write_wbe === 4'b0101, "eviction wrote clean bytes");
+      check(memory[16] === 32'hccbbddaa, "eviction lost disjoint DMA bytes");
+
+      cpu(1, 32'h40000060, 32'h0000aa00, 4'b0010, 0, result);
+      cpu(1, 32'h40000060, 32'hcc000000, 4'b1000, 0, result);
+      cpu(0, 32'h40000060, 0, 0, 2'b10, result);
+      repeat (12) @(negedge clk);
+      check(last_write_wbe === 4'b1010, "clean wrote the wrong bytes");
+      check(memory[24] === 32'hcc34aa78, "clean lost partial stores");
+      begin
+         int writes_before;
+         writes_before = write_count;
+         cpu(0, 32'h40000060, 0, 0, 2'b10, result);
+         repeat (4) @(negedge clk);
+         check(write_count == writes_before, "clean left dirty bytes behind");
+      end
+      cpu(1, 32'h40000060, 32'h00bb0000, 4'b0100, 0, result);
+      cpu(0, 32'h40000060, 0, 0, 2'b11, result);
+      repeat (12) @(negedge clk);
+      check(last_write_wbe === 4'b0100, "flush wrote clean bytes");
+      check(memory[24] === 32'hccbbaa78, "flush lost a partial store");
+      cpu(0, 32'h40000060, 0, 0, 0, result);
+      check(result === 32'hccbbaa78, "flush did not refill the line");
+
+      cpu(1, 32'h40000064, 32'h000000ab, 4'b0001, 0, result);
+      acquire();
+      snoop(1, 12'h064, 32'h0000cd00, 4'b0010, 1, 0);
+      memory[25] = 32'h1234cd78;
+      release_dma();
+      cpu(1, 32'h40001004, 32'hef000000, 4'b1000, 0, result);
+      check(last_write_wbe === 4'b0001, "CAR eviction wrote DMA bytes");
+      check(memory[25] === 32'h1234cdab, "CAR eviction lost DMA bytes");
+      cpu(0, 32'h40001004, 0, 0, 0, result);
+      check(result === 32'hef34cdab, "CAR write did not retain invalid data");
+      cpu(0, 32'h40000064, 0, 0, 0, result);
+      check(result === 32'h1234cdab, "CAR write left the line valid");
+
       cpu(0, 32'h40000080, 0, 0, 0, result);
       cpu(0, 32'h40000084, 0, 0, 0, result);
       @(negedge clk);
@@ -381,6 +434,58 @@ module dcache_dma_test;
       check(result === 32'h12cc56aa, "pipelined store forwarding lost data");
       cpu(0, 32'h40000084, 0, 0, 0, result);
       check(result === 32'h1234bb78, "pipelined store changed another row");
+      cpu(0, 32'h40000080, 0, 0, 2'b10, result);
+      repeat (12) @(negedge clk);
+      check(last_write_wbe === 4'b0101, "pipelined dirty mask was lost");
+      cpu(0, 32'h40000084, 0, 0, 2'b10, result);
+      repeat (12) @(negedge clk);
+      check(last_write_wbe === 4'b0010, "other row's dirty mask was lost");
+
+      @(negedge clk);
+      lookup_a = 32'h40000080; lookup_valid = 1; lookup_wrq = 0;
+      @(negedge clk);
+      dbus.a = 32'h40000080; dbus.valid = 1; wrq = 0;
+      lookup_a = 32'h40000084; lookup_wrq = 1;
+      #1; check(dbus.ready && dbus.rdata === 32'h12cc56aa,
+                "pipelined load failed");
+      @(negedge clk);
+      dbus.a = 32'h40000084; wrq = 1; wdata = 32'hec000000; wbe = 4'b1000;
+      lookup_a = 32'h40000084; lookup_wrq = 0;
+      #1; check(dbus.ready, "pipelined store after load stalled");
+      @(negedge clk);
+      dbus.a = 32'h40000084; wrq = 0;
+      lookup_a = 32'h40000080;
+      #1; check(dbus.ready && dbus.rdata === 32'hec34bb78,
+                "pipelined load after store lost forwarding");
+      @(negedge clk);
+      dbus.a = 32'h40000080;
+      lookup_valid = 0;
+      #1; check(dbus.ready && dbus.rdata === 32'h12cc56aa,
+                "consecutive pipelined load failed");
+      @(negedge clk);
+      dbus.valid = 0;
+      @(negedge clk);
+
+      cpu(1, 32'h40000090, 32'hffffffff, 4'b0000, 0, result);
+      begin
+         int writes_before;
+         writes_before = write_count;
+         cpu(0, 32'h40000090, 0, 0, 2'b10, result);
+         repeat (4) @(negedge clk);
+         check(write_count == writes_before, "zero-byte store dirtied a line");
+      end
+      cpu(1, 32'h40000090, 32'h000000aa, 4'b0001, 0, result);
+      begin
+         int writes_before;
+         writes_before = write_count;
+         cpu(0, 32'h40000090, 0, 0, 2'b01, result);
+         repeat (4) @(negedge clk);
+         check(write_count == writes_before, "invalidate wrote dirty data");
+      end
+      cpu(0, 32'h40001000, 0, 0, 0, result);
+      check(result === 32'h123456aa, "invalidate did not retain CAR data");
+      cpu(0, 32'h40000090, 0, 0, 0, result);
+      check(result === 32'h12345678, "invalidate left a dirty line valid");
 
       cpu(0, 32'h400000a0, 0, 0, 0, result);
       cpu(0, 32'h400000a4, 0, 0, 0, result);
@@ -406,6 +511,9 @@ module dcache_dma_test;
       @(negedge clk);
       cpu(0, 32'h400000a0, 0, 0, 0, result);
       check(result === 32'h12cc56aa, "held lookup lost forwarded data");
+      cpu(0, 32'h400000a0, 0, 0, 2'b10, result);
+      repeat (12) @(negedge clk);
+      check(last_write_wbe === 4'b0101, "held lookup lost the dirty mask");
       $display("PASS: DMA cache snoop");
       $finish;
    end
