@@ -514,6 +514,31 @@ module dcache_dma_test;
       cpu(0, 32'h400000a0, 0, 0, 2'b10, result);
       repeat (12) @(negedge clk);
       check(last_write_wbe === 4'b0101, "held lookup lost the dirty mask");
+
+      cpu(0, 32'h400000b0, 0, 0, 0, result);
+      @(negedge clk);
+      lookup_a = 32'h400000b0; lookup_valid = 1; lookup_wrq = 1;
+      @(negedge clk);
+      dbus.a = 32'h400000b0; dbus.valid = 1; wrq = 1;
+      wdata = 32'h000000ab; wbe = 4'b0001;
+      #1; check(dbus.ready, "first same-row store stalled");
+      @(negedge clk);
+      wdata = 32'h00cd0000; wbe = 4'b0100;
+      #1; check(dbus.ready, "second same-row store stalled");
+      @(negedge clk);
+      wdata = 32'h000000ef; wbe = 4'b0001; lookup_wrq = 0;
+      #1; check(dbus.ready, "third same-row store stalled");
+      @(negedge clk);
+      wrq = 0; lookup_valid = 0;
+      #1; check(dbus.ready && dbus.rdata === 32'h12cd56ef,
+                "same-row stores lost data on the following load");
+      @(negedge clk);
+      dbus.valid = 0;
+      @(negedge clk);
+      cpu(0, 32'h400000b0, 0, 0, 2'b10, result);
+      repeat (12) @(negedge clk);
+      check(last_write_wbe === 4'b0101, "same-row stores lost dirty bytes");
+      check(memory[44] === 32'h12cd56ef, "same-row stores lost clean bytes");
       $display("PASS: DMA cache snoop");
       $finish;
    end
