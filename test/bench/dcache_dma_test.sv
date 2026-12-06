@@ -257,20 +257,31 @@ module dcache_dma_test;
             mem_hold = 0;
             do @(negedge clk); while (!dmem.ready);
             check(dmem.wrq && !grant, "DMA preempted the writeback");
+            mem_busy = 1;
             @(negedge clk);
-            check(!grant, "DMA granted before the following fill");
-            do @(negedge clk); while (!dmem.ready);
-            check(!dmem.wrq && !grant, "DMA preempted the fill");
+            repeat (4) begin
+               check(!grant && !dmem.valid,
+                     "DMA or fill passed the posted writeback");
+               @(negedge clk);
+            end
+            mem_busy = 0;
             while (!grant) @(negedge clk);
-            snoop(0, 12'h010, 0, 0, 1, 32'h12345678);
+            check(!dmem.valid, "fill started before DMA ownership");
+            snoop(0, 12'h000, 0, 0, 1, 32'hcafebabe);
+            snoop(1, 12'h000, 32'h00000011, 4'b0001, 1, 0);
+            memory[0] = 32'hcafeba11;
+            snoop(0, 12'h000, 0, 0, 1, 32'hcafeba11);
+            snoop(1, 12'h010, 32'h0000ab00, 4'b0010, 0, 0);
+            memory[4] = 32'h1234ab78;
             release_dma();
          end
       join
-      check(memory[0] === 32'hcafebabe, "pending eviction was lost");
+      check(memory[0] === 32'hcafeba11, "DMA victim update was lost");
+      check(result === 32'h1234ab78, "fill missed the DMA memory update");
 
       cpu(1, 32'h40000010, 32'hdeadbeef, 4'hf, 0, result);
       fork
-         begin cpu(0, 32'h40000020, 0, 0, 0, result); end
+         begin cpu(1, 32'h40000020, 32'haa000000, 4'b1000, 0, result); end
          begin
             int cycles, responses;
             @(negedge clk); claim = 1;
@@ -281,14 +292,67 @@ module dcache_dma_test;
                cycles++;
                if (dmem.ready) responses++;
                // This memory model completes each request within 7 cycles.
-               check(cycles <= 2*7 + 4, "dirty replay exceeded grant bound");
+               check(cycles <= 7 + 4, "dirty replay exceeded grant bound");
             end
-            check(responses == 2, "dirty replay did not drain both requests");
-            snoop(0, 12'h020, 0, 0, 1, 32'h12345678);
+            check(responses == 1, "dirty replay did not pause after writeback");
+            snoop(0, 12'h010, 0, 0, 1, 32'hdeadbeef);
+            snoop(1, 12'h020, 32'h00000011, 4'b0001, 0, 0);
+            memory[8] = 32'h12345611;
             release_dma();
          end
       join
       check(memory[4] === 32'hdeadbeef, "replayed eviction was lost");
+      cpu(0, 32'h40000020, 0, 0, 0, result);
+      check(result === 32'haa345611, "replayed store lost the DMA update");
+
+      mem_hold = 1;
+      fork
+         begin cpu(0, 32'h40000024, 0, 0, 0, result); end
+         begin
+            wait (mem_pending);
+            @(negedge clk); claim = 1;
+            repeat (8) @(negedge clk);
+            check(!grant, "DMA preempted an issued fill");
+            mem_hold = 0;
+            do @(negedge clk); while (!dmem.ready);
+            check(!dmem.wrq && !grant, "DMA granted before fill completed");
+            while (!grant) @(negedge clk);
+            snoop(0, 12'h024, 0, 0, 1, 32'h12345678);
+            release_dma();
+         end
+      join
+      check(result === 32'h12345678, "issued fill was lost");
+
+      fork
+         begin cpu(0, 32'h40000030, 0, 0, 0, result); end
+         begin
+            do @(negedge clk); while (!dmem.ready);
+            check(dmem.wrq, "expected dirty writeback");
+            claim = 1;
+            do begin
+               @(negedge clk);
+               check(!dmem.valid, "fill started with a simultaneous claim");
+            end while (!grant);
+            snoop(0, 12'h020, 0, 0, 1, 32'haa345611);
+            release_dma();
+         end
+      join
+      check(memory[8] === 32'haa345611, "boundary writeback was lost");
+      check(result === 32'h12345678, "boundary fill was lost");
+
+      fork
+         begin cpu(0, 32'h40000034, 0, 0, 0, result); end
+         begin
+            @(negedge clk); claim = 1;
+            do begin
+               @(negedge clk);
+               check(!dmem.valid, "clean fill started with a pending claim");
+            end while (!grant);
+            snoop(0, 12'h024, 0, 0, 1, 32'h12345678);
+            release_dma();
+         end
+      join
+      check(result === 32'h12345678, "paused clean fill was lost");
       $display("PASS: DMA cache snoop");
       $finish;
    end

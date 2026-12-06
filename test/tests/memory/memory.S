@@ -144,6 +144,18 @@ __start:
 	cbo.inval (a0)
 	cbo.flush (a0)
 	fence.i
+
+	/* Conflicting dirty lines must survive a paused eviction and fill. */
+	li a0,0x40000000
+	li a1,0x12345678
+	sw a1,0(a0)
+	li a2,0x40001000
+	li a3,0x55667788
+	sw a3,0(a2)
+	lw a4,0(a0)
+	assert_eq a4,0x12345678
+	lw a4,0(a2)
+	assert_eq a4,0x55667788
 	finish TEST_PASS
 .Lfail:
 	finish TEST_FAIL

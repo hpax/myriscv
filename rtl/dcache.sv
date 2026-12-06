@@ -138,9 +138,10 @@ module dcache_real
    localparam int tag_bits = ram_size_bits - size_bits;
    localparam int rows = 1 << row_bits;
 
-   typedef enum logic [1:0] {
+   typedef enum logic [2:0] {
       S_IDLE,
       S_WRITEBACK,
+      S_PRE_FILL,
       S_FILL,
       S_DONE
    } state_t;
@@ -188,7 +189,7 @@ module dcache_real
    typedef enum logic [2:0] { DMA_IDLE, DMA_READ, DMA_COMPARE,
                               DMA_WRITE, DMA_RESP } dma_state_t;
    dma_state_t          dma_state;
-   // A replay has already been acknowledged and must complete before
+   // A replay has already been acknowledged and must be captured before
    // ownership can stop new CPU requests.
    wire                 dma_pause = (dma_claim_q || dma_owned) && !replay_valid &&
                                     state == S_IDLE;
@@ -321,7 +322,8 @@ module dcache_real
                { pending_evict_tag, pending_row, 2'b00 } :
                { pending_tag, pending_row, 2'b00 };
 
-      dbus_busy = state == S_WRITEBACK || state == S_FILL || dmem.busy;
+      dbus_busy = state == S_WRITEBACK || state == S_PRE_FILL ||
+                  state == S_FILL || dmem.busy;
    end
 
    initial begin
@@ -385,7 +387,8 @@ module dcache_real
         end else if (clken) begin
            dma_claim_q <= dma_claim;
            if (!dma_owned) begin
-              if (dma_claim_q && state == S_IDLE && !cache_write &&
+              if (dma_claim_q && (state == S_IDLE || state == S_PRE_FILL) &&
+                  !cache_write &&
                   !replay_valid && !dmem.busy)
                 dma_owned <= 1'b1;
            end else if (!dma_claim && dma_state == DMA_IDLE) begin
@@ -538,7 +541,9 @@ module dcache_real
                   pending_wrq <= lookup_write;
                   pending_evict_tag <= lookup_tag;
                   pending_evict_data <= lookup_data[31:0];
-                  state <= start_writeback ? S_WRITEBACK : S_FILL;
+                  state <= start_writeback ? S_WRITEBACK :
+                           WITH_DMA_SNOOP && (dma_claim || dma_claim_q) ?
+                           S_PRE_FILL : S_FILL;
                end else if (lookup_write) begin
                   cache_write <= 1'b1;
                   cache_write_row <= lookup_row;
@@ -554,7 +559,8 @@ module dcache_real
             if (dmem.ready) begin
                case (pending)
                  P_MISS:
-                   state <= S_FILL;
+                   state <= WITH_DMA_SNOOP && (dma_claim || dma_claim_q) ?
+                            S_PRE_FILL : S_FILL;
                  P_CBO_CLEAN: begin
                     cache_write <= 1'b1;
                     cache_write_row <= pending_row;
@@ -583,6 +589,11 @@ module dcache_real
                  end
                endcase
             end
+
+          // Keep the victim available to DMA until the saved fill resumes.
+          S_PRE_FILL:
+            if (!dma_claim && !dma_claim_q && !dma_owned)
+              state <= S_FILL;
 
           S_FILL:
             if (dmem.ready) begin
