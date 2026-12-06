@@ -19,7 +19,9 @@ module test #(
 
    bus_if #(.writeable(1'b1)) io();
    bus_if #(.address_bits(ram_size_bits), .writeable(1'b1),
-	    .snoop(1'b1)) mem();
+	    .snoop(1'b1), .posted(1'b1)) mem();
+   logic mem_posted_busy = 1'b0;
+   assign mem.busy = mem_posted_busy;
 
    logic [NUM_IRQS:1]	irq;
    logic [NUM_IRQS:1]	irq_edge;

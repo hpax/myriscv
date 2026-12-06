@@ -241,7 +241,7 @@ module myriscv #(`CONFIG) (
 	 reg			  mem_is_dbus;
 	 assign dmem.ready = mem.ready &  mem_is_dbus;
 	 assign imem.ready = mem.ready & ~mem_is_dbus;
-	 assign dmem.busy  = mem.busy  &  mem_is_dbus;
+	 assign dmem.busy  = mem.busy;
 
 	 always @(negedge rst_n or posedge clk)
 	   if (~rst_n) begin
