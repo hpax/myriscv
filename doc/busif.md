@@ -133,24 +133,38 @@ claim and every snoop misses.
 #### Grant latency and priority
 
 The claim is registered. A CPU lookup or replay accepted before the
-registered claim takes effect must finish, as must a scheduled cache RAM
-write. A miss can require a dirty victim writeback **followed by** a
-fill; a clean miss needs only a fill. A CBO or cache-as-RAM write can also
-require a writeback. The grant additionally waits for `mem.busy` to clear.
+registered claim takes effect must be retained, and any scheduled cache
+RAM write must finish. A miss can require a dirty victim writeback
+followed by a fill. If the claim is present when the writeback completes,
+the cache pauses before issuing the fill; it also pauses before a clean
+fill if the claim is already present. The CPU request resumes after DMA
+releases ownership. A fill already issued cannot be withdrawn and must
+complete before the grant. A CBO or cache-as-RAM write can also require
+a writeback and its scheduled cache RAM update before the grant.
+
+After a dirty writeback, the victim remains available to the snoop until
+the postponed fill replaces it. The controller must complete each DMA
+memory transaction before releasing ownership: a DMA write to the victim
+is then safe to discard from the cache, and a write to the requested
+fill address is observed by the subsequent fill. The grant waits for
+`mem.busy` to clear, including any posted writeback.
+
 The core's memory arbiter gives data requests priority when idle, but
 cannot preempt an instruction request already in progress, and inserts
-an idle cycle between transactions.
+an idle cycle between transactions. Thus one pending data request can
+still wait behind an earlier instruction-memory transaction.
 
 For a continuously enabled, reset-free core with an initially unowned
 cache and a continuously asserted claim, a conservative cache-side bound
-from the edge sampling the claim to grant assertion is `2*R + B + 4`
+from the edge sampling the claim to grant assertion is `R + B + 4`
 CPU cycles, where:
 
 - `R` bounds the remaining time to a sampled `dmem.ready` for each
-  pending or newly asserted data-memory transaction. It must include
+  pending or newly asserted data-memory transaction. At most one such
+  transaction must complete before grant. The bound must include
   arbiter latency, any earlier instruction transaction, controller
   arbitration, and memory response time.
-- `B` bounds the time after the last such response, or after the claim
+- `B` bounds the time after that response, or after the claim
   if none is needed, until `mem.busy` becomes and remains low through
   the grant. It includes all relevant posted work.
 
@@ -162,12 +176,15 @@ CPU transaction makes the wall-clock grant delay unbounded. The bound
 also excludes independently outstanding instruction transactions that
 the controller must drain after grant.
 
-A high-priority DMA claimant must not prevent CPU requests needed to
-reach the grant from completing: doing so can deadlock. In particular,
-the controller must permit both the writeback and the following fill of
-an already accepted dirty miss, even when DMA has higher real-time
-priority. The current design does not guarantee a high-priority DMA
-deadline independent of CPU memory progress.
+A high-priority DMA claimant must not prevent a CPU request needed to
+reach the grant from completing: doing so can deadlock. This includes an
+already issued fill or a dirty writeback, as well as an earlier
+instruction transaction blocking that data request. The controller need
+not service the subsequent fill before granting DMA. The current design
+does not guarantee a high-priority DMA deadline independent of CPU
+memory progress. In particular, a DMA operation waiting for grant must
+not keep `mem.busy` asserted unless it can complete independently of that
+grant.
 
 While `dma_grant` is asserted, the controller may perform the memory
 transaction and the cache snoop in parallel. It holds `dma_claim` until
