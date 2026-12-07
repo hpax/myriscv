@@ -6,7 +6,7 @@ module busif_test;
    bus_if read_bus();
    bus_if #(.address_bits(9), .writeable(1'b1), .cache_ops(1'b1),
 	    .posted(1'b1), .snoop(1'b1), .geographical(1'b1),
-	    .dma(1'b1)) full_bus();
+	    .dma(1'b1), .preparable(1'b1), .probe(1'b1)) full_bus();
 
    logic [31:0] drive;
    wire [38:0] read_controls, full_controls;
@@ -27,6 +27,8 @@ module busif_test;
    assign full_bus.cpu = drive[9];
    assign full_bus.inval_geo = drive[10];
    assign full_bus.a_in = drive[17:9];
+   assign full_bus.prepare = drive[18];
+   assign full_bus.hit = drive[19];
 
    task automatic fail(string message);
       $error("%s", message);
@@ -44,14 +46,16 @@ module busif_test;
 	 #1;
 	 if (read_controls !== '0 || read_bus.busy !== 1'b0 ||
 	     read_bus.inval !== 1'b0 || read_bus.inval_geo !== 1'b0 ||
-	     read_bus.a_in !== '0 || read_bus.cpu !== 1'b1)
+	     read_bus.a_in !== '0 || read_bus.cpu !== 1'b1 ||
+	     read_bus.prepare !== 1'b0 || read_bus.hit !== 1'b0)
 	   fail("Omitted bus controls are not inactive");
 	 if (read_bus.ready !== 1'b1 || read_bus.rdata !== ~drive)
 	   fail("Read request with omitted controls failed");
 	 if (full_controls !== {drive[0], drive[4:1], drive[6:5], drive} ||
 	     full_bus.busy !== drive[7] || full_bus.inval !== drive[8] ||
 	     full_bus.cpu !== drive[9] || full_bus.inval_geo !== drive[10] ||
-	     full_bus.a_in !== drive[17:9])
+	     full_bus.a_in !== drive[17:9] ||
+	     full_bus.prepare !== drive[18] || full_bus.hit !== drive[19])
 	   fail("Enabled controls do not override the pull defaults");
 	 if (full_bus.ready !== 1'b1 ||
 	     full_bus.rdata !== ~{23'b0, drive[8:0]})

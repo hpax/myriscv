@@ -60,8 +60,9 @@ The `initiator` and `target` modports carry reads, writes, CBOs, and
 posted-operation status. `read_initiator` and `read_target` expose only
 `a`, `valid`, `rdata`, and `ready`. `cache_initiator` adds incoming
 invalidation signals to a read bus. `memory_initiator` and `memory_target`
-carry writes and memory transaction snooping, but not CBOs. `monitor`
-provides read-only access to all signals.
+carry writes and memory transaction snooping, but not CBOs.
+`probe_initiator` and `probe_target` carry a cache-probe `hit` response.
+`monitor` provides read-only access to all signals.
 
 Optional capabilities default to disabled. Enable a capability on the
 interface instance before driving its signals:
@@ -74,6 +75,8 @@ interface instance before driving its signals:
 | `snoop` | `a_in`, `inval` | Zero |
 | `geographical` | `inval_geo` | Zero |
 | `dma` | `cpu` | One (CPU-only memory) |
+| `preparable` | `prepare` | Zero |
+| `probe` | `hit` | Zero |
 
 For example:
 
@@ -263,11 +266,18 @@ Bit- and byte-ordering are both littleendian.
 
 - **Signals from the initiator:**
 
+  - `prepare`: an advisory indication that a potentially latency-critical
+    request may follow. It is not a request, does not make the other
+    signals valid, and may be asserted or withdrawn independently of
+    `valid`. A target may ignore it. Only the DMA cache probe currently
+    acts on this signal.
+
   - `valid`: indicates that the defined output signals are valid and
     stable and constitute a transaction request. When `valid` = `0`,
-    all other signals are *undefined* and *must* be ignored by the
-    target. Once `valid` has been asserted, all defined signals
-    (including `valid` itself) *must* be held stable until the target
+    the other request fields are *undefined* and *must* be ignored by
+    the target, except `prepare`. Once `valid` has been asserted, all
+    defined transaction fields (including `valid` itself) *must* be held
+    stable until the target
     indicates that the transaction is complete (`ready` = `1`).
 	- After a clock edge with `ready` = `1`, the transaction is
 	  complete, and if `valid` is still asserted at the next clock edge
