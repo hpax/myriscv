@@ -112,97 +112,32 @@ Run the interface default/override regression with
 ### DMA data-cache snooping
 
 `WITH_DMA_SNOOP` enables the optional synchronous DMA interface on
-`myriscv`; it defaults to zero. With the feature disabled, its outputs
-are zero. With no data cache or no RAM, an enabled interface grants
-ownership and returns a miss.
+`myriscv`; it defaults to zero. The `dma` port is a `bus_if.probe_target`;
+instantiate it with `address_bits=ram_size_bits`, `writeable=1`,
+`preparable=1`, and `probe=1`. With snooping disabled, its outputs are
+zero and no requests are accepted. With no data cache or no RAM, an
+enabled port returns a registered miss.
 
-The memory controller asserts `dma_claim` and holds it until the DMA
-operation is finished. With a data cache, it waits for `dma_grant`
-before starting the DMA memory transaction or snoop. The cache then
-blocks new cacheable CPU requests until ownership is released. Until the
-grant, the controller must allow earlier CPU memory requests and posted
-operations to complete.
+The initiator may assert `dma.prepare` before it has an address or a
+transaction to submit. **It may withdraw `prepare` without ever asserting
+`valid`**; no transaction or cache update results. `prepare` may also
+change while `valid` is asserted. The cache can pause new cacheable CPU
+requests while `prepare` is high, so an indefinitely asserted hint can
+starve those requests. Releasing it allows CPU progress when no snoop is
+pending.
 
-The grant covers the data cache, not the memory arbiter: an instruction
-fetch can already be in progress or arrive while DMA owns the cache. The
-controller must drain any independently outstanding or posted external
-memory transactions before starting DMA and must defer new CPU memory
-transactions while DMA has exclusive ownership. With no data cache,
-`dma_grant` simply follows `dma_claim`; it neither drains nor blocks CPU
-memory requests. The controller must do that itself before DMA, even
-though every snoop will miss. With no RAM, the grant likewise follows the
-claim and every snoop misses.
-
-#### Grant latency and priority
-
-The claim is registered. A CPU lookup or replay accepted before the
-registered claim takes effect must be retained, and any scheduled cache
-RAM write must finish. A miss can require a dirty victim writeback
-followed by a fill. If the claim is present when the writeback completes,
-the cache pauses before issuing the fill; it also pauses before a clean
-fill if the claim is already present. The CPU request resumes after DMA
-releases ownership. A fill already issued cannot be withdrawn and must
-complete before the grant. A CBO or cache-as-RAM write can also require
-a writeback and its scheduled cache RAM update before the grant.
-
-After a dirty writeback, the victim remains available to the snoop until
-the postponed fill replaces it. The controller must complete each DMA
-memory transaction before releasing ownership: a DMA write to the victim
-is then safe to discard from the cache, and a write to the requested
-fill address is observed by the subsequent fill. The grant waits for
-`mem.busy` to clear, including any posted writeback.
-
-The core's memory arbiter gives data requests priority when idle, but
-cannot preempt an instruction request already in progress, and inserts
-an idle cycle between transactions. Thus one pending data request can
-still wait behind an earlier instruction-memory transaction.
-
-For a continuously enabled, reset-free core with an initially unowned
-cache and a continuously asserted claim, a conservative cache-side bound
-from the edge sampling the claim to grant assertion is `R + B + 4`
-CPU cycles, where:
-
-- `R` bounds the remaining time to a sampled `dmem.ready` for each
-  pending or newly asserted data-memory transaction. At most one such
-  transaction must complete before grant. The bound must include
-  arbiter latency, any earlier instruction transaction, controller
-  arbitration, and memory response time.
-- `B` bounds the time after that response, or after the claim
-  if none is needed, until `mem.busy` becomes and remains low through
-  the grant. It includes all relevant posted work.
-
-The four-cycle allowance covers claim/lookup registration, completion
-and cache RAM write, and grant registration. This is a conservative
-controller-dependent bound, not an end-to-end pin-to-pin guarantee.
-Deasserted `clken`, unbounded memory or posted work, or starvation of a
-CPU transaction makes the wall-clock grant delay unbounded. The bound
-also excludes independently outstanding instruction transactions that
-the controller must drain after grant.
-
-A high-priority DMA claimant must not prevent a CPU request needed to
-reach the grant from completing: doing so can deadlock. This includes an
-already issued fill or a dirty writeback, as well as an earlier
-instruction transaction blocking that data request. The controller need
-not service the subsequent fill before granting DMA. The current design
-does not guarantee a high-priority DMA deadline independent of CPU
-memory progress. In particular, a DMA operation waiting for grant must
-not keep `mem.busy` asserted unless it can complete independently of that
-grant.
-
-While `dma_grant` is asserted, the controller may perform the memory
-transaction and the cache snoop in parallel. It holds `dma_claim` until
-the snoop is complete and the memory transaction is globally observable,
-then releases it. This prevents a CPU cache access, fill, or writeback
-from racing the DMA transaction. `dma_valid`, `dma_a`, `dma_wrq`,
-`dma_wdata`, and `dma_wbe` are the request; `dma_ready`, `dma_hit`, and
-`dma_rdata` are the response. Their valid/ready behavior follows the
-standard bus protocol. The controller must not release ownership with a
-snoop request still in flight, and must finish each DMA memory transaction
-before initiating the next one.
+`dma.valid` is itself the request; no prior `prepare` or grant is
+required. The initiator holds the address, write controls, and `valid`
+stable until `dma.ready`, as on the standard bus. Once asserted, `valid`
+cannot be withdrawn or changed before completion: a write snoop may have
+already changed the cache. The controller must not issue a speculative
+`valid` that it may later cancel. An arbiter can withdraw `prepare` and
+select another request before asserting `valid` for the final request.
+`dma.hit` is meaningful when `ready` is asserted.
 
 The snoop is word-addressed using the low `ram_size_bits` address bits.
 It reports a hit only for a valid matching line, whether clean or dirty.
-For reads, a hit returns the cache data and a miss leaves `dma_rdata`
+For reads, a hit returns the cache data and a miss leaves `dma.rdata`
 undefined. The controller selects that data over its memory read on a
 hit. Writes update enabled bytes of a matching cache line without
 allocating on a miss. The controller must also perform the DMA write to
@@ -214,43 +149,82 @@ CPU stores mark their enabled bytes dirty. Eviction, `CBO_CLEAN`, and
 `CBO_FLUSH` write back only those bytes using `dmem.wbe`; the memory
 controller must honor the byte enables. This prevents a writeback from
 overwriting independently modified clean bytes. It does not by itself
-order CPU and DMA writes to the same byte or make early speculative DMA
+order CPU and DMA writes to the same byte or make speculative DMA
 transactions safe.
 
-Once ownership is granted, a request presented to an idle snoop port
-receives a response within three enabled clock cycles after its sampling
-edge, independent of external-memory latency. Consecutive requests may
-wait an additional cycle for the previous response to retire. Clock
-cycles with `clken` low do not count. The interface does not invalidate
-LR/SC reservations; DMA and LR/SC are not coherent.
+#### Response latency and priority
 
-For end-to-end timing, add claim synchronization and pin/register
-overheads, the grant delay, and any remaining controller drain to the
-longer of the post-grant snoop and DMA memory response, plus response
-selection and output staging. The parallel maximum applies only where the
-controller actually overlaps the memory transaction and snoop. A memory
-latency bound for a highest-priority DMA request is not automatically a
-bound for the CPU transactions needed before grant.
+The cache stops admitting new cacheable CPU requests while `prepare`,
+`valid`, or an in-flight snoop is present. A CPU replay already accepted
+must finish, as must any scheduled cache RAM write. An issued fill or
+writeback cannot be withdrawn. A miss may need a dirty writeback followed
+by a fill; the cache pauses before that fill if `prepare` or `valid` is
+present at the writeback response. A clean miss likewise pauses before
+its fill. The victim remains available to the snoop while the fill is
+paused. CBOs and cache-as-RAM writes can require a writeback and RAM
+update before the snoop can start.
 
-Starting the SDRAM transaction *before* grant requires additional
-controller mechanisms not provided by this interface. For example, an
-early read can become stale if a dirty line is written back and evicted
-before the snoop reports a miss; an early write can be overwritten by a
-later CPU writeback. Such speculation needs appropriate conflict
-detection, validation/retry, or equivalent ordering; a speculative
-write must not become globally visible prematurely.
+When the snoop port and cache are idle, with no pending RAM write or CPU
+replay, a request sampled at an enabled edge produces `ready` within two
+cycles for a read or miss, or three cycles for a write hit. A consecutive
+request can require one additional cycle as the preceding response
+retires. These bounds do not require `prepare`. The initiator and cache
+must treat transactions as sampled only on edges with `clken` asserted.
 
-Ownership prevents cache/memory incoherence during the DMA transaction;
-it does not eliminate application-level RAW, WAR, or WAW races between
-CPU and DMA accesses. CPU transactions remain ordered with respect to
-CPU transactions, and DMA transactions with respect to DMA transactions.
-Software must use the appropriate synchronization, including `FENCE`
-where required; LR/SC coherence with DMA is not provided.
+For a continuously enabled, reset-free core and no earlier DMA snoop, a
+conservative bound from the first edge sampling `valid` to `ready` is
+`R + 7` CPU cycles. `R` bounds the time to the sampled `dmem.ready` of
+the one pending or newly issued data-memory transaction that must finish
+before the snoop; use zero if none is needed. It includes the core
+arbiter, any earlier instruction transaction, external arbitration and
+memory response. The remaining allowance covers a prior replay, RAM
+update, and the snoop itself. The snoop does not wait for `mem.busy`:
+that signal may include the DMA memory transaction being performed in
+parallel. Clock cycles with `clken` low, unbounded memory latency, or
+starvation of the preceding CPU transaction make wall-clock latency
+unbounded.
+
+The core arbiter gives data requests priority when idle, but cannot
+preempt an instruction request already in progress and inserts an idle
+cycle between transactions. A higher-priority DMA operation must allow
+an issued CPU fill or writeback, and any earlier instruction transaction
+blocking it, to complete. Otherwise a snoop waiting for that CPU
+transaction can deadlock. It need not wait for a subsequent paused fill.
+The bound does not establish an end-to-end pin-to-pin deadline.
+
+#### Memory ordering
+
+The snoop and the corresponding DMA memory transaction may run in
+parallel, but `ready` ends only the **cache probe**, not the memory
+transaction. The cache can resume CPU work immediately after `ready`
+when `prepare` is low. Neither `prepare` nor `valid` reserves the external
+memory bus or guarantees that a DMA transaction has committed.
+
+The external controller must serialize DMA memory operations with CPU
+memory operations and posted writes so that they agree with the cache
+probe. In particular, an earlier CPU writeback must not overwrite a later
+DMA write, and a resumed CPU fill or writeback must not overtake the DMA
+transaction. A single-transaction SDRAM controller provides serialization
+only for operations actually accepted in the appropriate order; the
+arbiter must also account for an earlier CPU request still waiting behind
+another transaction or generated by an already accepted CPU replay.
+If speculative DMA memory access can violate that ordering, the
+controller needs conflict detection and retry, deferred commitment, or
+equivalent serialization. A read that misses after a dirty line has been
+evicted must not use a stale speculative memory result.
+
+The controller must also preserve DMA-to-DMA ordering and must not expose
+a DMA read result until both memory and the probe have completed. Account
+for synchronization, the longer of the overlapping probe and memory
+latencies, response selection, and output staging in any end-to-end bound.
+Software remains responsible for application-level CPU/DMA RAW, WAR, and
+WAW races and appropriate synchronization, including `FENCE` where
+required. The interface does not make LR/SC coherent with DMA.
 
 DMA memory writes must still generate the external `mem.inval` snoop for
 instruction-cache invalidation. The directed data-cache regression runs
-with `make -C test/bench check-dcache-dma`; the full-core ownership
-regression runs with `make -C test run-dma-ownership`.
+with `make -C test/bench check-dcache-dma`; the full-core regressions run
+with `make -C test run-dma-ownership run-dma-no-ram`.
 
 ## Bus specification
 

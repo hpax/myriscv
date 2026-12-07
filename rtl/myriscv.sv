@@ -14,16 +14,7 @@ module myriscv #(`CONFIG) (
    bus_if.memory_initiator    mem,
    bus_if.initiator	     io,
 
-   input tri0                dma_claim,
-   output                    dma_grant,
-   input tri0                dma_valid,
-   input tri0                dma_wrq,
-   input tri0 [ram_size_bits-1:0] dma_a,
-   input tri0 [31:0]         dma_wdata,
-   input tri0 [3:0]          dma_wbe,
-   output                    dma_ready,
-   output                    dma_hit,
-   output [31:0]             dma_rdata,
+   bus_if.probe_target        dma,
 
    // irq_edge selects edge-triggered inputs. irq_intable and
    // irq_waitable can disable inputs at compile time.
@@ -178,16 +169,15 @@ module myriscv #(`CONFIG) (
 	 assign mem_wdata = '0;
 	 assign mem_wrq = 1'b0;
 	 assign mem_wbe = '0;
-	 assign dma_grant = WITH_DMA_SNOOP && dma_claim;
 	 reg dma_ready_q;
 	 always @(posedge clk or negedge rst_n)
 	   if (!rst_n)
 	     dma_ready_q <= 1'b0;
 	   else if (clken)
-	     dma_ready_q <= dma_claim && dma_valid;
-	 assign dma_ready = WITH_DMA_SNOOP && dma_ready_q;
-	 assign dma_hit = 1'b0;
-	 assign dma_rdata = '0;
+	     dma_ready_q <= dma.valid;
+	 assign dma.ready = WITH_DMA_SNOOP && dma_ready_q;
+	 assign dma.hit = 1'b0;
+	 assign dma.rdata = '0;
       end else begin
 	 // Instruction cache
 
@@ -223,16 +213,7 @@ module myriscv #(`CONFIG) (
 	    .lookup_cbo_i   (dcache_lookup_cbo),
 	    .lookup_wrq_i   (dcache_lookup_wrq),
 
-	    .dma_claim (dma_claim),
-	    .dma_grant (dma_grant),
-	    .dma_valid (dma_valid),
-	    .dma_wrq   (dma_wrq),
-	    .dma_a     (dma_a),
-	    .dma_wdata (dma_wdata),
-	    .dma_wbe   (dma_wbe),
-	    .dma_ready (dma_ready),
-	    .dma_hit   (dma_hit),
-	    .dma_rdata (dma_rdata),
+	    .dma (dma),
 
 	    .dmem (dmem)
 	 );

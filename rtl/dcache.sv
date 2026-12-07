@@ -117,16 +117,7 @@ module dcache_real
     input cbo_t                   lookup_cbo_i,
     input                         lookup_wrq_i,
 
-    input                         dma_claim,
-    output                        dma_grant,
-    input                         dma_valid,
-    input                         dma_wrq,
-    input [ram_size_bits-1:0]     dma_a,
-    input [31:0]                  dma_wdata,
-    input [3:0]                   dma_wbe,
-    output                        dma_ready,
-    output                        dma_hit,
-    output [31:0]                 dma_rdata,
+    bus_if.probe_target           dma,
 
     bus_if.initiator              dmem
     );
@@ -184,8 +175,6 @@ module dcache_real
 
    state_t              state;
    logic                replay_valid;
-   logic                dma_claim_q;
-   logic                dma_owned;
    logic [row_bits-1:0] dma_row_q;
    logic [tag_bits-1:0] dma_tag_q;
    logic [31:0]         dma_wdata_q;
@@ -198,10 +187,13 @@ module dcache_real
                               DMA_WRITE, DMA_RESP } dma_state_t;
    dma_state_t          dma_state;
    // A replay has already been acknowledged and must be captured before
-   // ownership can stop new CPU requests.
-   wire                 dma_pause = (dma_claim_q || dma_owned) && !replay_valid &&
+   // a DMA request can stop new CPU requests.
+   wire                 dma_request = WITH_DMA_SNOOP &&
+                                      (dma.prepare || dma.valid ||
+                                       dma_state != DMA_IDLE);
+   wire                 dma_pause = dma_request && !replay_valid &&
                                     state == S_IDLE;
-   wire                 dma_write = dma_owned && dma_state == DMA_WRITE;
+   wire                 dma_write = dma_state == DMA_WRITE;
    wire [row_bits-1:0]  ram_write_row = dma_write ? dma_row_q : cache_write_row;
    wire [35:0]          ram_write_data = dma_write ?
                          pack_data(dma_wdata_q, dma_dirty_q) :
@@ -372,7 +364,7 @@ module dcache_real
          else if (dbus.valid && dbus_cacheable && state == S_IDLE)
            ram_read_row = dbus_row;
       end
-      if (dma_owned && dma_state == DMA_READ)
+      if (dma_state == DMA_READ)
         ram_read_row = dma_row_q;
    end
 
@@ -399,15 +391,12 @@ module dcache_real
       );
 
    generate if (WITH_DMA_SNOOP) begin : dma_snoop
-      assign dma_grant = dma_owned;
-      assign dma_ready = dma_owned && dma_state == DMA_RESP;
-      assign dma_hit = dma_hit_q;
-      assign dma_rdata = dma_rdata_q;
+      assign dma.ready = dma_state == DMA_RESP;
+      assign dma.hit = dma_hit_q;
+      assign dma.rdata = dma_rdata_q;
 
       always @(posedge clk or negedge rst_n)
         if (!rst_n) begin
-           dma_claim_q <= 1'b0;
-           dma_owned <= 1'b0;
            dma_state <= DMA_IDLE;
            dma_row_q <= '0;
            dma_tag_q <= '0;
@@ -418,22 +407,15 @@ module dcache_real
            dma_rdata_q <= '0;
            dma_dirty_q <= '0;
         end else if (clken) begin
-           dma_claim_q <= dma_claim;
-           if (!dma_owned) begin
-              if (dma_claim_q && (state == S_IDLE || state == S_PRE_FILL) &&
-                  !cache_write &&
-                  !replay_valid && !dmem.busy)
-                dma_owned <= 1'b1;
-           end else if (!dma_claim && dma_state == DMA_IDLE) begin
-              dma_owned <= 1'b0;
-           end
            case (dma_state)
-             DMA_IDLE: if (dma_owned && dma_valid) begin
-                dma_row_q <= dma_a[size_bits-1:2];
-                dma_tag_q <= dma_a[ram_size_bits-1:size_bits];
-                dma_wdata_q <= dma_wdata;
-                dma_wbe_q <= dma_wbe;
-                dma_wrq_q <= dma_wrq;
+             DMA_IDLE: if (dma.valid &&
+                           (state == S_IDLE || state == S_PRE_FILL) &&
+                           !cache_write && !replay_valid) begin
+                dma_row_q <= dma.a[size_bits-1:2];
+                dma_tag_q <= dma.a[ram_size_bits-1:size_bits];
+                dma_wdata_q <= dma.wdata;
+                dma_wbe_q <= dma.wbe;
+                dma_wrq_q <= dma.wrq;
                 dma_state <= DMA_READ;
              end
              DMA_READ: dma_state <= DMA_COMPARE;
@@ -453,8 +435,6 @@ module dcache_real
            endcase
         end
    end else begin : no_dma_snoop
-      assign dma_claim_q = 1'b0;
-      assign dma_owned = 1'b0;
       assign dma_state = DMA_IDLE;
       assign dma_row_q = '0;
       assign dma_tag_q = '0;
@@ -464,10 +444,9 @@ module dcache_real
       assign dma_hit_q = 1'b0;
       assign dma_rdata_q = '0;
       assign dma_dirty_q = '0;
-      assign dma_grant = 1'b0;
-      assign dma_ready = 1'b0;
-      assign dma_hit = 1'b0;
-      assign dma_rdata = '0;
+      assign dma.ready = 1'b0;
+      assign dma.hit = 1'b0;
+      assign dma.rdata = '0;
    end endgenerate
 
    always @(posedge clk) begin
@@ -587,7 +566,7 @@ module dcache_real
                   pending_evict_wbe <= lookup_dirty;
                   pending_evict_data <= lookup_data[31:0];
                   state <= start_writeback ? S_WRITEBACK :
-                           WITH_DMA_SNOOP && (dma_claim || dma_claim_q) ?
+                           dma_request ?
                            S_PRE_FILL : S_FILL;
                end else if (lookup_write) begin
                   cache_write <= |request_wbe;
@@ -603,7 +582,7 @@ module dcache_real
             if (dmem.ready) begin
                case (pending)
                  P_MISS:
-                   state <= WITH_DMA_SNOOP && (dma_claim || dma_claim_q) ?
+                   state <= dma_request ?
                             S_PRE_FILL : S_FILL;
                  P_CBO_CLEAN: begin
                     cache_write <= 1'b1;
@@ -637,7 +616,7 @@ module dcache_real
 
           // Keep the victim available to DMA until the saved fill resumes.
           S_PRE_FILL:
-            if (!dma_claim && !dma_claim_q && !dma_owned)
+            if (!dma_request)
               state <= S_FILL;
 
           S_FILL:
@@ -675,16 +654,7 @@ module dcache #(`CONFIG)
    input cbo_t		      lookup_cbo_i,
    input		      lookup_wrq_i,
 
-   input                      dma_claim,
-   output                     dma_grant,
-   input                      dma_valid,
-   input                      dma_wrq,
-   input [ram_size_bits-1:0]  dma_a,
-   input [31:0]               dma_wdata,
-   input [3:0]                dma_wbe,
-   output                     dma_ready,
-   output                     dma_hit,
-   output [31:0]              dma_rdata,
+   bus_if.probe_target        dma,
 
    bus_if.initiator	      dmem
 );
@@ -704,16 +674,15 @@ module dcache #(`CONFIG)
 	 assign dbus.rdata = dmem.rdata;
 	 assign dbus.ready = dmem.ready | cbo_valid(dbus.cbo);
 	 assign dbus.busy  = dmem.busy;
-	 assign dma_grant = WITH_DMA_SNOOP && dma_claim;
 	 reg dma_ready_q;
 	 always @(posedge clk or negedge rst_n)
 	   if (!rst_n)
 	     dma_ready_q <= 1'b0;
 	   else if (clken)
-	     dma_ready_q <= dma_claim && dma_valid;
-	 assign dma_ready = WITH_DMA_SNOOP && dma_ready_q;
-	 assign dma_hit = 1'b0;
-	 assign dma_rdata = '0;
+	     dma_ready_q <= dma.valid;
+	 assign dma.ready = WITH_DMA_SNOOP && dma_ready_q;
+	 assign dma.hit = 1'b0;
+	 assign dma.rdata = '0;
       end
    endgenerate
 endmodule

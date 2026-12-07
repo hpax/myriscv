@@ -20,6 +20,18 @@ module test #(
    bus_if #(.writeable(1'b1)) io();
    bus_if #(.address_bits(ram_size_bits), .writeable(1'b1),
 	    .snoop(1'b1), .posted(1'b1)) mem();
+   bus_if #(.address_bits(ram_size_bits), .writeable(1'b1),
+            .preparable(1'b1), .probe(1'b1)) dma();
+   logic dma_prepare = 0, dma_valid = 0, dma_wrq = 0;
+   logic [ram_size_bits-1:0] dma_a = 0;
+   logic [31:0] dma_wdata = 0;
+   logic [3:0] dma_wbe = 0;
+   assign dma.prepare = dma_prepare;
+   assign dma.valid = dma_valid;
+   assign dma.wrq = dma_wrq;
+   assign dma.a = dma_a;
+   assign dma.wdata = dma_wdata;
+   assign dma.wbe = dma_wbe;
    logic mem_posted_busy = 1'b0;
    assign mem.busy = mem_posted_busy;
 
@@ -76,6 +88,7 @@ module test #(
 
      .io	( io ),
      .mem	( mem ),
+     .dma	( dma ),
 
      .irq	   ( { irq, 1'b0 } ),
      .irq_edge     ( { irq_edge, 1'b0 } ),

@@ -73,6 +73,9 @@ module benchmark #(`CONFIG)
    bus_if #(.writeable(1'b1)) io();
    bus_if #(.address_bits(ram_size_bits), .writeable(1'b1),
 	    .snoop(1'b1), .dma(1'b1)) mem();
+   bus_if #(.address_bits(ram_size_bits), .probe(1'b1)) dma();
+   assign dma.a = '0;
+   assign dma.valid = 1'b0;
 
    assign io_addr = io.a[30:2];
    assign io_wdata = io.wdata;
@@ -102,6 +105,7 @@ module benchmark #(`CONFIG)
 	     .ctr_instret	( ),
 	     .io		(io),
 	     .mem		(mem),
+	     .dma		(dma),
 
      .irq		({irq, 1'b0}),
      .irq_intable	({{31{1'b1}}, 1'b0}),
