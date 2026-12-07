@@ -318,9 +318,11 @@ module dcache_dma_test;
       fork
          begin cpu(0, 32'h40000010, 0, 0, 0, result); end
          begin
+            int cycles;
             wait (mem_pending);
             @(negedge clk);
-            prepare = 1; valid = 1; swrq = 0; sa = 0;
+            prepare = 1; valid = 1; swrq = 1; sa = 0;
+            swdata = 32'h00000011; swbe = 4'b0001;
             repeat (2) @(negedge clk);
             prepare = 0;
             repeat (2) @(negedge clk);
@@ -332,15 +334,22 @@ module dcache_dma_test;
             do @(negedge clk); while (!dmem.ready);
             check(dmem.wrq && !ready, "DMA preempted the writeback");
             mem_busy = 1;
-            do @(negedge clk); while (!ready);
-            check(hit && srdata === 32'hcafebabe && !dmem.valid,
+            @(posedge clk);
+            #1;
+            cycles = 0;
+            while (!ready) begin
+               @(posedge clk);
+               #1;
+               cycles++;
+               check(cycles <= 4, "writeback-to-snoop bound exceeded");
+            end
+            check(hit && !dmem.valid && memory[0] === 32'hcafebabe,
                   "DMA failed to snoop the paused victim while memory busy");
             @(posedge clk);
             @(negedge clk); valid = 0;
+            memory[0] = 32'hcafeba11;
             mem_busy = 0;
             @(negedge clk);
-            snoop(1, 12'h000, 32'h00000011, 4'b0001, 1, 0);
-            memory[0] = 32'hcafeba11;
             snoop(0, 12'h000, 0, 0, 1, 32'hcafeba11);
             snoop(1, 12'h010, 32'h0000ab00, 4'b0010, 0, 0);
             memory[4] = 32'h1234ab78;
