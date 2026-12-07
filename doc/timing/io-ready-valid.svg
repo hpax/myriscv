@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="523" viewBox="0 0 1120 523" role="img" aria-labelledby="title description">
+<!-- Copyright (C) 2026 H. Peter Anvin <hpa@zytor.com> -->
+<title id="title">I/O: combinatorial valid withdrawal</title>
+<desc id="description">The target samples an asserted I/O request and later asserts ready. Ready combinatorially deasserts I/O valid before the next clock edge, where the initiator captures the response.</desc>
+<defs>
+<marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L7,3.5 L0,7 Z" fill="#9c3d28"/></marker>
+<marker id="dim-start" markerWidth="6" markerHeight="6" refX="0" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M6,0 L0,3 L6,6" fill="none" stroke="#22627d"/></marker>
+<marker id="dim-end" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#22627d"/></marker>
+<pattern id="undefined" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#d6dce1" stroke-width="2"/></pattern>
+</defs>
+<rect width="1120" height="523" fill="#ffffff"/>
+<text x="24" y="34" font-family="sans-serif" font-size="21" font-weight="bold" fill="#162b38">I/O: combinatorial valid withdrawal</text>
+<text x="24" y="60" font-family="sans-serif" font-size="14" fill="#3e515d">Current myriscv I/O initiator; a target returns a registered response</text>
+<path d="M180 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M260 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M340 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M420 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M500 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M580 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M660 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M740 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M820 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M900 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M980 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M1060 145 V446" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="135" y="170" text-anchor="end" font-family="monospace" font-size="17" fill="#14212a" font-weight="bold">clk</text>
+<path d="M150 175 H180 V155 H220 V175 H260 V155 H300 V175 H340 V155 H380 V175 H420 V155 H460 V175 H500 V155 H540 V175 H580 V155 H620 V175 H660 V155 H700 V175 H740 V155 H780 V175 H820 V155 H860 V175 H900 V155 H940 V175 H980 V155 H1020 V175 H1060 V155 H1070" fill="none" stroke="#14212a" stroke-width="2"/>
+<text x="135" y="235" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">io_pending</text>
+<path d="M150 240 H192 V220 H512 V240 H1070" fill="none" stroke="#14212a" stroke-width="2" stroke-linejoin="round"/>
+<text x="135" y="300" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">io.valid</text>
+<path d="M150 305 H198 V285 H449 V305 H1070" fill="none" stroke="#14212a" stroke-width="2" stroke-linejoin="round"/>
+<text x="135" y="365" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">io.ready</text>
+<path d="M150 370 H432 V350 H512 V370 H1070" fill="none" stroke="#14212a" stroke-width="2" stroke-linejoin="round"/>
+<text x="135" y="430" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">io.rdata</text>
+<path d="M150 425 l9 -12 H423 l9 12 l-9 12 H159 Z" fill="url(#undefined)" stroke="#14212a" stroke-width="1.5"/>
+<path d="M432 425 l9 -12 H503 l9 12 l-9 12 H441 Z" fill="#f3f8fa" stroke="#14212a" stroke-width="1.5"/>
+<text x="472" y="430" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#14212a" font-weight="bold">response</text>
+<path d="M512 425 l9 -12 H1061 l9 12 l-9 12 H521 Z" fill="url(#undefined)" stroke="#14212a" stroke-width="1.5"/>
+<circle cx="420" cy="145" r="3" fill="#22627d"/>
+<text x="420" y="137" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#22627d" font-weight="bold">A</text>
+<text x="420" y="193" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#22627d">request</text>
+<circle cx="500" cy="145" r="3" fill="#22627d"/>
+<text x="500" y="137" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#22627d" font-weight="bold">B</text>
+<text x="500" y="193" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#22627d">response</text>
+<path d="M192 220 C245 224 250 271 198 295" fill="none" stroke="#9c3d28" stroke-width="1.8" marker-end="url(#arrow)"/>
+<path d="M432 349 C405 332 407 304 449 295" fill="none" stroke="#9c3d28" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="252" y="265" text-anchor="start" font-family="sans-serif" font-size="13" fill="#9c3d28">combinatorial</text>
+<text x="485" y="320" text-anchor="start" font-family="sans-serif" font-size="13" fill="#9c3d28">combinatorial</text>
+<text x="24" y="479" text-anchor="start" font-family="sans-serif" font-size="14" fill="#3e515d">io.valid = io_pending &amp; ~io.ready. The target captures the request at A.</text>
+<text x="24" y="500" text-anchor="start" font-family="sans-serif" font-size="14" fill="#3e515d">The initiator captures ready and response at B, after valid has fallen.</text>
+</svg>

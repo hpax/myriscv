@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="588" viewBox="0 0 1120 588" role="img" aria-labelledby="title description">
+<!-- Copyright (C) 2026 H. Peter Anvin <hpa@zytor.com> -->
+<title id="title">DMA: withdrawn hint and unprepared read</title>
+<desc id="description">Prepare is asserted and withdrawn without a transaction. Later, an unprepared DMA read is sampled at A, ready asserts after C two clocks later, and the response is sampled at D.</desc>
+<defs>
+<marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L7,3.5 L0,7 Z" fill="#9c3d28"/></marker>
+<marker id="dim-start" markerWidth="6" markerHeight="6" refX="0" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M6,0 L0,3 L6,6" fill="none" stroke="#22627d"/></marker>
+<marker id="dim-end" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#22627d"/></marker>
+<pattern id="undefined" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#d6dce1" stroke-width="2"/></pattern>
+</defs>
+<rect width="1120" height="588" fill="#ffffff"/>
+<text x="24" y="34" font-family="sans-serif" font-size="21" font-weight="bold" fill="#162b38">DMA: withdrawn hint and unprepared read</text>
+<text x="24" y="60" font-family="sans-serif" font-size="14" fill="#3e515d">The hint is optional; the example read hits an idle cache</text>
+<path d="M180 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M260 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M340 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M420 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M500 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M580 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M660 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M740 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M820 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M900 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M980 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M1060 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="135" y="170" text-anchor="end" font-family="monospace" font-size="17" fill="#14212a" font-weight="bold">clk</text>
+<path d="M150 175 H180 V155 H220 V175 H260 V155 H300 V175 H340 V155 H380 V175 H420 V155 H460 V175 H500 V155 H540 V175 H580 V155 H620 V175 H660 V155 H700 V175 H740 V155 H780 V175 H820 V155 H860 V175 H900 V155 H940 V175 H980 V155 H1020 V175 H1060 V155 H1070" fill="none" stroke="#14212a" stroke-width="2"/>
+<text x="135" y="235" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">dma.prepare</text>
+<path d="M150 240 H220 V220 H335 V240 H1070" fill="none" stroke="#14212a" stroke-width="2" stroke-linejoin="round"/>
+<text x="135" y="300" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">dma.valid</text>
+<path d="M150 305 H460 V285 H755 V305 H1070" fill="none" stroke="#14212a" stroke-width="2" stroke-linejoin="round"/>
+<text x="135" y="365" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">dma.a</text>
+<path d="M150 360 l9 -12 H451 l9 12 l-9 12 H159 Z" fill="url(#undefined)" stroke="#14212a" stroke-width="1.5"/>
+<path d="M460 360 l9 -12 H746 l9 12 l-9 12 H469 Z" fill="#f3f8fa" stroke="#14212a" stroke-width="1.5"/>
+<text x="607" y="365" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#14212a" font-weight="bold">read address</text>
+<path d="M755 360 l9 -12 H1061 l9 12 l-9 12 H764 Z" fill="url(#undefined)" stroke="#14212a" stroke-width="1.5"/>
+<text x="135" y="430" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">dma.ready</text>
+<path d="M150 435 H672 V415 H755 V435 H1070" fill="none" stroke="#14212a" stroke-width="2" stroke-linejoin="round"/>
+<text x="135" y="495" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">hit / rdata</text>
+<path d="M150 490 l9 -12 H663 l9 12 l-9 12 H159 Z" fill="url(#undefined)" stroke="#14212a" stroke-width="1.5"/>
+<path d="M672 490 l9 -12 H746 l9 12 l-9 12 H681 Z" fill="#f3f8fa" stroke="#14212a" stroke-width="1.5"/>
+<text x="713" y="495" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#14212a" font-weight="bold">hit, data</text>
+<path d="M755 490 l9 -12 H1061 l9 12 l-9 12 H764 Z" fill="url(#undefined)" stroke="#14212a" stroke-width="1.5"/>
+<path d="M500 99 H660" fill="none" stroke="#22627d" stroke-width="1.5" marker-start="url(#dim-start)" marker-end="url(#dim-end)"/>
+<rect x="527" y="88" width="106" height="20" fill="#fff"/>
+<text x="580" y="103" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#22627d" font-weight="bold">2 clocks max</text>
+<circle cx="500" cy="145" r="3" fill="#22627d"/>
+<text x="500" y="137" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#22627d" font-weight="bold">A</text>
+<text x="500" y="193" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#22627d">sample</text>
+<circle cx="660" cy="145" r="3" fill="#22627d"/>
+<text x="660" y="137" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#22627d" font-weight="bold">C</text>
+<text x="660" y="193" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#22627d">ready rises</text>
+<circle cx="740" cy="145" r="3" fill="#22627d"/>
+<text x="740" y="137" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#22627d" font-weight="bold">D</text>
+<text x="740" y="193" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#22627d">complete</text>
+<text x="24" y="544" text-anchor="start" font-family="sans-serif" font-size="14" fill="#3e515d">Idle cache, no replay or scheduled RAM write; clken is continuously asserted.</text>
+<text x="24" y="565" text-anchor="start" font-family="sans-serif" font-size="14" fill="#3e515d">The hint may be withdrawn without valid. A read miss uses the same bound.</text>
+</svg>

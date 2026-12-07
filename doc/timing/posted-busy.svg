@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="588" viewBox="0 0 1120 588" role="img" aria-labelledby="title description">
+<!-- Copyright (C) 2026 H. Peter Anvin <hpa@zytor.com> -->
+<title id="title">Posted writes and quiescence</title>
+<desc id="description">Busy is asserted no later than acknowledgement of the first posted write and remains high until all posted work is globally observable. Quiescence follows busy deassertion when valid is low.</desc>
+<defs>
+<marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L7,3.5 L0,7 Z" fill="#9c3d28"/></marker>
+<marker id="dim-start" markerWidth="6" markerHeight="6" refX="0" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M6,0 L0,3 L6,6" fill="none" stroke="#22627d"/></marker>
+<marker id="dim-end" markerWidth="6" markerHeight="6" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#22627d"/></marker>
+<pattern id="undefined" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#d6dce1" stroke-width="2"/></pattern>
+</defs>
+<rect width="1120" height="588" fill="#ffffff"/>
+<text x="24" y="34" font-family="sans-serif" font-size="21" font-weight="bold" fill="#162b38">Posted writes and quiescence</text>
+<text x="24" y="60" font-family="sans-serif" font-size="14" fill="#3e515d">Example: two writes are accepted while posted work remains outstanding</text>
+<path d="M180 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M260 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M340 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M420 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M500 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M580 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M660 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M740 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M820 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M900 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M980 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<path d="M1060 145 V511" stroke="#cbd3d9" stroke-width="1" stroke-dasharray="3 5"/>
+<text x="135" y="170" text-anchor="end" font-family="monospace" font-size="17" fill="#14212a" font-weight="bold">clk</text>
+<path d="M150 175 H180 V155 H220 V175 H260 V155 H300 V175 H340 V155 H380 V175 H420 V155 H460 V175 H500 V155 H540 V175 H580 V155 H620 V175 H660 V155 H700 V175 H740 V155 H780 V175 H820 V155 H860 V175 H900 V155 H940 V175 H980 V155 H1020 V175 H1060 V155 H1070" fill="none" stroke="#14212a" stroke-width="2"/>
+<text x="135" y="235" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">valid</text>
+<path d="M150 240 H220 V220 H595 V240 H1070" fill="none" stroke="#14212a" stroke-width="2" stroke-linejoin="round"/>
+<text x="135" y="300" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">a / wdata</text>
+<path d="M150 295 l9 -12 H211 l9 12 l-9 12 H159 Z" fill="url(#undefined)" stroke="#14212a" stroke-width="1.5"/>
+<path d="M220 295 l9 -12 H506 l9 12 l-9 12 H229 Z" fill="#f3f8fa" stroke="#14212a" stroke-width="1.5"/>
+<text x="367" y="300" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#14212a" font-weight="bold">write A</text>
+<path d="M515 295 l9 -12 H586 l9 12 l-9 12 H524 Z" fill="#f3f8fa" stroke="#14212a" stroke-width="1.5"/>
+<text x="555" y="300" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#14212a" font-weight="bold">B</text>
+<path d="M595 295 l9 -12 H1061 l9 12 l-9 12 H604 Z" fill="url(#undefined)" stroke="#14212a" stroke-width="1.5"/>
+<text x="135" y="365" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">ready</text>
+<path d="M150 370 H465 V350 H615 V370 H1070" fill="none" stroke="#14212a" stroke-width="2" stroke-linejoin="round"/>
+<text x="135" y="430" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">busy</text>
+<path d="M150 435 H450 V415 H745 V435 H1070" fill="none" stroke="#14212a" stroke-width="2" stroke-linejoin="round"/>
+<text x="135" y="495" text-anchor="end" font-family="monospace" font-size="16" fill="#14212a" font-weight="bold">quiescent</text>
+<path d="M150 480 H230 V500 H760 V480 H1070" fill="none" stroke="#14212a" stroke-width="2" stroke-linejoin="round"/>
+<circle cx="500" cy="145" r="3" fill="#22627d"/>
+<text x="500" y="137" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#22627d" font-weight="bold">A</text>
+<text x="500" y="193" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#22627d">accepted</text>
+<circle cx="580" cy="145" r="3" fill="#22627d"/>
+<text x="580" y="137" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#22627d" font-weight="bold">B</text>
+<text x="580" y="193" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#22627d">accepted</text>
+<path d="M220 220 C145 230 143 465 230 490" fill="none" stroke="#9c3d28" stroke-width="1.8" marker-end="url(#arrow)"/>
+<path d="M745 435 C775 442 778 471 760 480" fill="none" stroke="#9c3d28" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="795" y="465" text-anchor="start" font-family="sans-serif" font-size="13" fill="#9c3d28">combinatorial</text>
+<text x="24" y="544" text-anchor="start" font-family="sans-serif" font-size="14" fill="#3e515d">busy may stay high across multiple transactions and may assert spontaneously.</text>
+<text x="24" y="565" text-anchor="start" font-family="sans-serif" font-size="14" fill="#3e515d">Here, quiescent = !valid &amp;&amp; !busy; busy falls only after posted work completes.</text>
+</svg>

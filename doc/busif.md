@@ -109,6 +109,21 @@ standard transaction buses.
 Run the interface default/override regression with
 `make -C test/bench check-busif`.
 
+### Timing diagram conventions
+
+The diagrams are examples, not required waveforms. Rising clock edges are
+the sampling points; signal transitions offset from an edge represent
+propagation, not a specified delay. Hatched buses are undefined. Curved
+arrows show combinatorial dependencies; blue double arrows mark
+worst-case distances in enabled clock cycles.
+
+When multiple worst-case arrows terminate at the same event, use the
+**later** of their deadlines. For example, arrows of 6 clocks from A and
+4 clocks from B to C mean that C occurs no later than
+`max(A + 6, B + 4)`; they do not assert that both individual deadlines
+must be met. A response shown just after a clock edge is asserted as a
+consequence of that edge, but is sampled at a subsequent enabled edge.
+
 ### DMA data-cache snooping
 
 `WITH_DMA_SNOOP` enables the optional synchronous DMA interface on
@@ -171,6 +186,10 @@ request can require one additional cycle as the preceding response
 retires. These bounds do not require `prepare`. The initiator and cache
 must treat transactions as sampled only on edges with `clken` asserted.
 
+![A withdrawn prepare hint followed by an unprepared DMA read](timing/dma-read-prepare.svg)
+
+![An idle-cache DMA write hit](timing/dma-write-hit.svg)
+
 For a continuously enabled, reset-free core and no earlier DMA snoop, a
 conservative bound from the first edge sampling `valid` to `ready` is
 `R + 7` CPU cycles. `R` bounds the time to the sampled `dmem.ready` of
@@ -183,6 +202,14 @@ that signal may include the DMA memory transaction being performed in
 parallel. Clock cycles with `clken` low, unbounded memory latency, or
 starvation of the preceding CPU transaction make wall-clock latency
 unbounded.
+
+For the illustrated dirty miss, if `valid` is already asserted when the
+writeback response is sampled at B and no earlier DMA snoop is pending,
+`ready` is asserted within four enabled clocks of B, including for a
+write hit. The `R + 7` bound also applies from A. The paired markers use
+the later-deadline convention above.
+
+![A DMA probe between a dirty writeback and a paused fill](timing/dma-writeback-fill.svg)
 
 The core arbiter gives data requests priority when idle, but cannot
 preempt an instruction request already in progress and inserts an idle
@@ -319,6 +346,13 @@ Bit- and byte-ordering are both littleendian.
 	- A `fence.i` operation will additionally restart the
 	  pipeline from the fetch stage after completion.
 
+The standard example holds `valid` through each completion edge; the
+separate I/O example below shows the core's combinatorial withdrawal.
+
+![A stalled transfer followed by a back-to-back transfer](timing/valid-ready.svg)
+
+![Posted writes and bus quiescence](timing/posted-busy.svg)
+
 #### Alignment
 
 - The core transparently handles misaligned instruction fetches,
@@ -366,6 +400,20 @@ The following special cases apply to specific buses.
 
   - This is transparently handled by the icache and TCM and does *not*
     apply to the `imem` bus.
+
+![An instruction request redirected before completion](timing/ibus-redirect.svg)
+
+#### `io` special case
+
+The core drives `io.valid` as `io_pending & ~io.ready`. Consequently,
+`valid` falls combinatorially when `ready` rises, before the edge at which
+the core samples the response. The I/O target must capture the request
+while `valid` is high and retain its response until that sampling edge;
+it must not require `valid` still to be high at that edge. Avoid a
+combinatorial `valid`-to-`ready` loop. The diagram shows a registered
+target response; `io_pending` is internal to the core.
+
+![The I/O initiator drops valid combinatorially on ready](timing/io-ready-valid.svg)
 
 #### `dbus` special cases
 
