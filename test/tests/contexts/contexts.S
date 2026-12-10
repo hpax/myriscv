@@ -8,8 +8,13 @@ __start:
 	li t1, 0x12345678
 	sw t1, 0(t0)
 	lw t2, 0(t0)
-	li t1, 0x12345678
 	bne t1, t2, .Lfail
+
+	li t1, 0x76543210
+	sw t1, 0(t0)
+	lw t2, 0(t0)
+	bne t2, t1, .Lfail
+
 	li t0, 0x80000000
 	lw t1, 0(t0)
 	bne t1, t0, .Lfail

@@ -4,6 +4,12 @@ onerror {quit -code 1}
 set paused 0
 set saw_lookup 0
 set paused_cache 0
+set paused_forward 0
+set forward_rs1 0
+set forward_rs2 0
+if {![info exists check_forward]} {
+    set check_forward 0
+}
 if {$check_misa} {
     run 1ps
     if {[examine -radix hex /test/cpu/backend/csrval_misa] ne "40000106"} {
@@ -13,7 +19,8 @@ if {$check_misa} {
 }
 onbreak {
     if {[examine -radix hex /test/io/wdata] eq "53534150" && $paused &&
-        (!$check_lookup || ($saw_lookup && $paused_cache))} {
+        (!$check_lookup || ($saw_lookup && $paused_cache)) &&
+        (!$check_forward || ($paused_forward && $forward_rs1 && $forward_rs2))} {
         quit -code 0
     } else {
         quit -code 1
@@ -50,6 +57,21 @@ for {set i 0} {$i < 100000} {incr i} {
         }
         noforce /test/clken
         set paused 1
+    }
+    if {$check_forward &&
+        [examine -radix binary /test/cpu/d_stall] == 1} {
+        if {[examine -radix binary /test/cpu/d_rs1_w] == 1} {
+            set forward_rs1 1
+        }
+        if {[examine -radix binary /test/cpu/d_rs2_w] == 1} {
+            set forward_rs2 1
+        }
+        if {!$paused_forward && ($forward_rs1 || $forward_rs2)} {
+            force -freeze /test/clken 0
+            run 3ns
+            noforce /test/clken
+            set paused_forward 1
+        }
     }
     if {$check_lookup && !$paused_cache && $paused &&
         [examine -radix binary /test/cpu/dbus_mem/valid] == 1 &&

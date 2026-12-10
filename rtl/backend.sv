@@ -196,16 +196,20 @@ module backend #(`CONFIG)
      if (e_clken)
        m_din <= e_dout;
 
+   // Re-read a held D-stage instruction so writes that leave the bypass
+   // network while D is stalled are reflected in the register-file outputs.
+   wire rf_fetch = clken & f_valid_o;
+
    // Register file
    regfile #(`CFG) regs
      (
      .rst_n    ( rst_n ),
      .clk      ( clk ),
      .clken    ( clken ),	// Not any specific stage!
-     .rs_valid ( f_valid_o ),
-     .rs1      ( f_rs1 ),
+     .rs_valid ( f_valid_o | d_valid_o ),
+     .rs1      ( rf_fetch ? f_rs1 : d_op.rs1 ),
      .rs1_data ( d_rs1_data ),
-     .rs2      ( f_rs2 ),
+     .rs2      ( rf_fetch ? f_rs2 : d_op.rs2 ),
      .rs2_data ( d_rs2_data ),
      .rd       ( m_op.rd ),
      .rd_data  ( m_dout ),
