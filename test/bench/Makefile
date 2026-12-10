@@ -105,6 +105,17 @@ check-control: $(STAMP)
 	    -do "set check_no_mem 1; set check_misa 1; set check_lookup 0; set check_forward 1; do control.tcl" \
 	    || exit $$?; \
 	done
+	@for bypass in 1 0; do \
+	  $(VSIM) -t 1ps -c -onfinish stop -voptargs=+acc \
+	    -L altera_ver -L lpm_ver -L sgate_ver -L altera_mf_ver \
+	    -L altera_lnsim_ver -L cycloneive_ver -L work test \
+	    -G/test/cpu/dcache_size_bits=0 -G/test/cpu/EARLY_BYPASS_MUX=$$bypass \
+	    -G/test/cpu/WITH_misa=1 \
+	    +tcm_init=$(TEST_DIR)/memory/memory.tcm.hex \
+	    +mem_init=$(TEST_DIR)/memory/memory.mem.hex \
+	    -do "set check_no_mem 0; set check_misa 1; set check_lookup 0; set max_cycles 3000; do control.tcl" \
+	    || exit $$?; \
+	done
 
 check-debug: $(STAMP)
 	@for debug in 0 1; do \

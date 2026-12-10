@@ -223,8 +223,8 @@ module myriscv #(`CONFIG) (
 
 	 // Memory bus
 	 reg			  mem_is_dbus;
-	 assign dmem.ready = mem.ready &  mem_is_dbus;
-	 assign imem.ready = mem.ready & ~mem_is_dbus;
+	 assign dmem.ready = mem.valid & mem.ready &  mem_is_dbus;
+	 assign imem.ready = mem.valid & mem.ready & ~mem_is_dbus;
 	 assign dmem.busy  = mem.busy;
 
 	 always_ff @(negedge rst_n or posedge clk)

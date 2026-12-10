@@ -10,6 +10,9 @@ set forward_rs2 0
 if {![info exists check_forward]} {
     set check_forward 0
 }
+if {![info exists max_cycles]} {
+    set max_cycles 100000
+}
 if {$check_misa} {
     run 1ps
     if {[examine -radix hex /test/cpu/backend/csrval_misa] ne "40000106"} {
@@ -26,7 +29,7 @@ onbreak {
         quit -code 1
     }
 }
-for {set i 0} {$i < 100000} {incr i} {
+for {set i 0} {$i < $max_cycles} {incr i} {
     run 1ns
     if {$check_no_mem && [examine -radix binary /test/mem/valid] == 1} {
         puts "ERROR: non-RAM program issued an external-memory request"
