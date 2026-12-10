@@ -1,3 +1,4 @@
+// Copyright (C) 2026 H. Peter Anvin <hpa@zytor.com>
 //
 // Zkr random number generator, accepting a serial bit stream.
 //
@@ -85,52 +86,54 @@ module rng_zkr #(`CONFIG)
    localparam logic [1:0] RNG_ES16 = 2'b10;
    localparam logic [1:0] RNG_DEAD = 2'b11;
 
-   wire [Zkr_bits:0]	  acc_poly = primitive_polynomial(Zkr_bits);
+   generate
+      if (WITH_Zkr) begin : enabled
+	 wire [Zkr_bits:0] acc_poly = primitive_polynomial(Zkr_bits);
+	 reg [Zkr_bits-1:0] acc = 'b0;		// Randomness accumulator
+	 reg [4:0] ectr = Zkr_bits;		// Entropy needed counter
+	 reg [1:0] status = RNG_WAIT;
+	 reg rng_bist_q;			// BIST asserted since last read
 
-   reg [Zkr_bits-1:0]	  acc    = 'b0;		// Randomness accumulator
-   reg [4:0]		  ectr   = Zkr_bits;	// Entropy needed counter
-   reg [1:0]		  status = RNG_WAIT;
+	 assign rng_full = !ectr;
 
-   reg			  rng_bist_q;		// rng_bist asserted since last read
+	 always_ff @(negedge rst_n or posedge clk)
+	   if (~rst_n) begin
+	      ectr	 <= Zkr_bits;
+	      status	 <= RNG_WAIT;
+	      rng_bist_q <= 1'b0;
+	   end else if (clken) begin
+	      rng_bist_q <= rng.bist | (rng_bist_q & ~rstb);
 
-   assign rng_full = !WITH_Zkr | !ectr;
+	      if (rng.stb)
+		acc <= ((acc >> 1) | { rng.data, {(Zkr_bits-1){1'b0}} }) ^
+		       { {Zkr_bits{acc[0]}} & acc_poly[Zkr_bits:1] };
 
-   always_ff @(negedge rst_n or posedge clk)
-     if (~rst_n) begin
-	ectr	   <= Zkr_bits;
-	status	   <= RNG_WAIT;
-	rng_bist_q <= 1'b0;
-     end else if (WITH_Zkr & clken) begin
-	rng_bist_q <= rng.bist | (rng_bist_q & ~rstb);
+	      if (rng.incr && !rng_full)
+		ectr <= ectr - 1'b1;
+	      if (rng.dead | rng.bist | (rstb & (status == RNG_ES16)))
+		ectr <= Zkr_bits;
 
-	if (rng.stb)
-	  acc <= ((acc >> 1) | { rng.data, {(Zkr_bits-1){1'b0}} }) ^
-		 { {Zkr_bits{acc[0]}} & acc_poly[Zkr_bits:1] };
+	      if (rng.dead)
+		status <= RNG_DEAD;
+	      else if (rng.bist | rng_bist_q)
+		status <= RNG_BIST;
+	      else if (rstb & (status == RNG_ES16))
+		status <= RNG_WAIT;
+	      else if (rng_full)
+		status <= RNG_ES16;
+	      else
+		status <= RNG_WAIT;
+	   end
 
-	if (rng.incr && !rng_full)
-	  ectr <= ectr - 1'b1;
-	if (rng.dead | rng.bist | (rstb & (status == RNG_ES16)))
-	  ectr <= Zkr_bits;
-
-	if (rng.dead)
-	  status <= RNG_DEAD;
-	else if (rng.bist | rng_bist_q)
-	  status <= RNG_BIST;
-	else if (rstb & (status == RNG_ES16))
-	  status <= RNG_WAIT;
-	else if (rng_full)
-	  status <= RNG_ES16;
-	else
-	  status <= RNG_WAIT;
-     end
-
-   always_comb begin
-      rdata = 32'b0;
-
-      if (WITH_Zkr) begin
-	 rdata[31:30] = status;
-	 if (!Zkr_secure || status == RNG_ES16)
-	   rdata[Zkr_bits-1:0] = acc[Zkr_bits-1:0];
+	 always_comb begin
+	    rdata = 32'b0;
+	    rdata[31:30] = status;
+	    if (!Zkr_secure || status == RNG_ES16)
+	      rdata[Zkr_bits-1:0] = acc[Zkr_bits-1:0];
+	 end
+      end else begin : disabled
+	 assign rng_full = 1'b1;
+	 assign rdata = 32'b0;
       end
-   end
+   endgenerate
 endmodule
