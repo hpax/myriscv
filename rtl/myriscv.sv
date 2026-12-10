@@ -90,7 +90,7 @@ module myriscv #(`CONFIG) (
    assign dbus_tcm.wrq = dbus.wrq;
    assign dbus_tcm.wbe = dbus.wbe;
    assign dbus_mem.a = dbus.a;
-   assign dbus_mem.valid = dbus.valid;
+   assign dbus_mem.valid = dbus_mem_sel;
    assign dbus_mem.wdata = dbus.wdata;
    assign dbus_mem.wrq = dbus.wrq;
    assign dbus_mem.wbe = dbus.wbe;
@@ -514,6 +514,7 @@ module myriscv #(`CONFIG) (
      .d_rs2_w		(d_rs2_w),
 
      .d_valid_o		(d_valid_o),
+     .d_advance		(d_advance),
      .dcache_lookup_a	(dcache_lookup_a),
      .dcache_lookup_valid (dcache_lookup_valid),
      .dcache_lookup_hold (dcache_lookup_hold),
