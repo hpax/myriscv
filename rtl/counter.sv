@@ -23,8 +23,9 @@ module counter #(
 
    localparam [o_bits-1:0]  ctr_mask = (1'b1 << c_bits) - 1'b1;
    reg [o_bits-1:0]	    ctr_q = resetval & ctr_mask;
-   wire			    sbit = (sext && c_bits && o_bits < c_bits)
-			    ? ctr_q[c_bits-1] : 1'b0;
+   wire			    sbit = (sext && c_bits > 0 && c_bits < o_bits)
+			    ? ctr_q[(c_bits > 0 && c_bits <= o_bits) ?
+				    c_bits-1 : 0] : 1'b0;
 
    always_ff @(negedge rst_n or posedge clk)
      if (~rst_n)
