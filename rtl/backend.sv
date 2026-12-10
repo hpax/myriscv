@@ -750,16 +750,15 @@ module backend #(`CONFIG)
 		e_trap                = e_aluctl.unit == ALUSRC_ERR;
 		e_mcause              = MCAUSE_BADINSN;
 	     end
-	     INSN_XALU:
-	     if (TRAP_BADALU) begin
-		e_trap		      = e_aluctl.unit == ALUSRC_ERR;
-		e_mcause	      = MCAUSE_BADINSN;
-	     end else if (e_op.funct3 == 3'b011) begin
-		// .su, .sc	-> switch to context
-		// Could check if the context changes
-		// XXX: make sure that the rest of the instruction retires!
-		e_restart	     = 1'b1;
-		e_restart_mcontext.m = e_op.rd.c & CTX_MASK;
+	     INSN_XALU: begin
+		if (TRAP_BADALU) begin
+		   e_trap   = e_aluctl.unit == ALUSRC_ERR;
+		   e_mcause = MCAUSE_BADINSN;
+		end
+		if (!e_trap && e_op.funct3 == 3'b011) begin
+		   e_restart	     = 1'b1;
+		   e_restart_mcontext.m = e_op.rd.c & CTX_MASK;
+		end
 	     end
 	     INSN_JAL: begin	// JAL, JALR
 		e_next_pc	     = e_addr;
