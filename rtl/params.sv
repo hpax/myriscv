@@ -106,7 +106,7 @@ parameter logic [31:0]    csrval_archid    = 32'h0;
 parameter logic [31:0]    csrval_impid     = 32'h0;
 
 // Parameterization for timing tweaks
-parameter bit	     ALU_EARLY_DECODE      = 1'b0;
+parameter bit	     ALU_EARLY_DECODE      = 1'b1;
 parameter bit	     EARLY_RVC		   = 1'b1;
 parameter bit	     BITCNT_SEPARATE	   = 1'b1;
 parameter bit	     EARLY_BYPASS_MUX	   = 1'b1;
