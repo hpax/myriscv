@@ -4,6 +4,43 @@
 	.section ".text.hot","ax"
 	.globl __start
 __start:
+#if WITH_Xpaisetx
+	li a0,2
+	li a1,8
+	pa.sgeu a2,a0,a1
+	assert_eq a2,0
+	pa.sgeu a2,a1,a0
+	assert_eq a2,1
+	pa.seq a2,a0,a1
+	assert_eq a2,0
+	pa.sne a2,a0,a1
+	assert_eq a2,1
+	pa.saeqz a2,a0,a1
+	assert_eq a2,1
+	pa.sanez a2,a0,a1
+	assert_eq a2,0
+	pa.sge a2,a0,a0
+	assert_eq a2,1
+	pa.sgeu a2,a0,a0
+	assert_eq a2,1
+	pa.seq a2,a0,a0
+	assert_eq a2,1
+	pa.sne a2,a0,a0
+	assert_eq a2,0
+	pa.saeqz a2,a0,a0
+	assert_eq a2,0
+	pa.sanez a2,a0,a0
+	assert_eq a2,1
+	li a0,-1
+	li a1,2
+	pa.sge a2,a0,a1
+	assert_eq a2,0
+	pa.sge a2,a1,a0
+	assert_eq a2,1
+	pa.sgeu a2,a0,a1
+	assert_eq a2,1
+#endif
+
 #if MYRISCV_WITH_cmpand
 	li a0,0xf0
 	li a1,0x0f

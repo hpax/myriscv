@@ -148,8 +148,8 @@ module alu_decode #(`CONFIG)
 		  if (WITH_Xpaisetx || !funct7[6:5]) begin
 		     // bits 6:5 in funct7 can be used to obtain the
 		     // other possible condition codes
-		     ctl.cond = riscv::cond_t'({~funct7[6],
-						 funct3[0], funct7[5]});
+		     ctl.cond = riscv::cond_t'({~funct7[5],
+						 funct3[0], funct7[6]});
 		     ctl.unit	 = ALUSRC_SET;
 		  end
 	       end
