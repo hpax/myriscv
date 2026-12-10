@@ -1,0 +1,4 @@
+/build/
+/*.o
+/.*.o.d
+/tests/__pycache__/
