@@ -505,9 +505,8 @@ module fetch #(`CONFIG)
 	       ibus_a_q     <= restart_pc & PC_MASK;
 	       d_valid_i    <= 1'b0;
 	       d_insn	    <= INVALID_INSN;
-	       d_mcontext   <= restart_mcontext;
-	       d_mcontext.m &= CTX_MASK;
-	       d_mcontext.u &= CTX_MASK;
+	       d_mcontext.m <= restart_mcontext.m & CTX_MASK;
+	       d_mcontext.u <= restart_mcontext.u & CTX_MASK;
 	       pref_valid   <= 1'b0;
 	       pref_16	    <= 16'bx;
 	       ibus_valid_q <= 1'b0; // Discard incoming data
