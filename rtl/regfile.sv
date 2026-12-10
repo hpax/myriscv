@@ -42,9 +42,9 @@ module regfile #(`CONFIG)
    logic [bregs-1:0]	ix2;	// rs2 index
    logic [bregs-1:0]	ixd;	// rd index
 
-   assign ix1 = REGFILE_CONTEXT_LSB ? { rs1.r, rs1.c } : { rs1.c, rs1.r };
-   assign ix2 = REGFILE_CONTEXT_LSB ? { rs2.r, rs2.c } : { rs2.c, rs2.r };
-   assign ixd = REGFILE_CONTEXT_LSB ? { rd.r,  rd.c  } : { rd.c,  rd.r  };
+   assign ix1 = REGFILE_CONTEXT_LSB ? { rs1.r, rs1.c[$clog2(CONTEXTS)-1:0] } : { rs1.c, rs1.r };
+   assign ix2 = REGFILE_CONTEXT_LSB ? { rs2.r, rs2.c[$clog2(CONTEXTS)-1:0] } : { rs2.c, rs2.r };
+   assign ixd = REGFILE_CONTEXT_LSB ? { rd.r,  rd.c[$clog2(CONTEXTS)-1:0] } : { rd.c,  rd.r  };
 
    // Note: the core will never try to write to GPR register 0.
    // (otherwise the bypass network would try to forward dummy x0
