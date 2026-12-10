@@ -78,7 +78,7 @@ module sh_rotate
        default:    cnt = 'bx;
      endcase
 
-   sh_rot rot (.cnt(cnt), .d(d), .q(q));
+   sh_rot #(.width(width)) rot (.cnt(cnt), .d(d), .q(q));
 endmodule
 
 
