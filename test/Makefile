@@ -34,7 +34,7 @@ mem_start  := 0x40000000
 
 .SECONDARY:
 
-.PHONY: all tests bench run check-debug check-control check-early-alu \
+.PHONY: all tests bench run check-debug check-control check-early-alu check-loadforward \
 	check-fetch check-gdbstub \
 	run-dma-ownership run-dma-no-ram \
 	$(TESTNAMES) $(addprefix run-,$(TESTNAMES))
@@ -66,6 +66,11 @@ check-early-alu: memory
 
 check-fetch: memory
 	$(MAKE) -C $(BENCH) check-fetch TEST_DIR=$(abspath tests)
+
+check-loadforward: loadforward
+	$(MAKE) -C $(BENCH) check-loadforward \
+		TCM_INIT_FILE=$(abspath tests/loadforward/loadforward.tcm.hex) \
+		MEM_INIT_FILE=$(abspath tests/loadforward/loadforward.mem.hex)
 
 check-gdbstub: gdbstub
 	$(MAKE) -C gdb check

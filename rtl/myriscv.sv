@@ -71,6 +71,7 @@ module myriscv #(`CONFIG) (
    logic		     dbus_err_sel;
    logic		     dbus_tcm_sel;
    logic		     dbus_mem_sel;
+   reg			     dbus_mem_sel_q;
    logic		     dbus_io_sel;
 
    logic		     ibus_err_sel;
@@ -92,11 +93,29 @@ module myriscv #(`CONFIG) (
    assign dbus_tcm.wrq = dbus.wrq;
    assign dbus_tcm.wbe = dbus.wbe;
    assign dbus_mem.a = dbus.a;
-   assign dbus_mem.valid = dbus_mem_sel;
+   reg dbus_mem_early;
+   reg [31:0] dbus_mem_early_data;
+   // A split transfer can request its second word while the first
+   // response is buffered. Discard the old lookup so it is replayed.
+   wire dbus_mem_early_next = dbus_mem_early & dbus_mem_sel;
+   assign dbus_mem.valid = dbus_mem_sel & ~dbus_mem_early;
    assign dbus_mem.wdata = dbus.wdata;
    assign dbus_mem.wrq = dbus.wrq;
    assign dbus_mem.wbe = dbus.wbe;
    assign dbus_mem.cbo = dbus.cbo;
+
+   // Preserve an immediate cache response until the registered bus
+   // selector can route it to the load/store unit.
+   always_ff @(posedge clk or negedge rst_n)
+     if (!rst_n)
+       dbus_mem_early <= 1'b0;
+     else if (clken) begin
+	dbus_mem_early <= dbus_mem_sel && !dbus_mem_sel_q &&
+			  dbus_mem.ready && !dbus_mem_early;
+	if (dbus_mem_sel && !dbus_mem_sel_q && dbus_mem.ready &&
+	    !dbus_mem_early)
+	  dbus_mem_early_data <= dbus_mem.rdata;
+     end
 
    //
    // Memory map decode
@@ -213,8 +232,8 @@ module myriscv #(`CONFIG) (
 	    .dbus (dbus_mem),
 
 	    .lookup_a_i     (dcache_lookup_a),
-	    .lookup_valid_i (dcache_lookup_valid),
-	    .lookup_hold_i  (dcache_lookup_hold),
+	    .lookup_valid_i (dcache_lookup_valid & ~dbus_mem_early_next),
+	    .lookup_hold_i  (dcache_lookup_hold & ~dbus_mem_early_next),
 	    .lookup_cbo_i   (dcache_lookup_cbo),
 	    .lookup_wrq_i   (dcache_lookup_wrq),
 
@@ -298,7 +317,6 @@ module myriscv #(`CONFIG) (
      end
 
    reg dbus_io_sel_q;
-   reg dbus_mem_sel_q;
    reg dbus_tcm_sel_q;
    reg dbus_err_sel_q;
 
@@ -332,7 +350,8 @@ module myriscv #(`CONFIG) (
 	unique case ({dbus_io_sel_q, dbus_mem_sel_q, dbus_tcm_sel_q})
 	  3'b000:  dbus.rdata = INVALID_DATA;
 	  3'b001:  dbus.rdata = dbus_tcm.rdata;
-	  3'b010:  dbus.rdata = dbus_mem.rdata;
+	  3'b010:  dbus.rdata = dbus_mem_early ? dbus_mem_early_data :
+						 dbus_mem.rdata;
 	  3'b100:  dbus.rdata = io_rdata_q;
 	  default: dbus.rdata = 32'bx;
 	endcase
@@ -340,7 +359,7 @@ module myriscv #(`CONFIG) (
 	unique case ({dbus_io_sel_q, dbus_mem_sel_q, dbus_tcm_sel_q})
 	  3'b000:  dbus.ready = dbus_err_sel_q;
 	  3'b001:  dbus.ready = dbus_tcm.ready;
-	  3'b010:  dbus.ready = dbus_mem.ready;
+	  3'b010:  dbus.ready = dbus_mem_early | dbus_mem.ready;
 	  3'b100:  dbus.ready = io_ready_q;
 	  default: dbus.ready = 1'bx;
 	endcase
@@ -462,6 +481,7 @@ module myriscv #(`CONFIG) (
    wire	       e_stall;
    wire	       e_valid_o;
    wire	       e_busy;
+   wire	       m_retired;
    wire	       d_rs1_e;
    wire	       d_rs1_m;
    wire	       d_rs1_w;
@@ -508,6 +528,7 @@ module myriscv #(`CONFIG) (
      .e_valid_o		(e_valid_o),
      .e_op		(e_op),
      .e_busy		(e_busy),
+     .m_retired		(m_retired),
      .d_rs1_e		(d_rs1_e),
      .d_rs1_m		(d_rs1_m),
      .d_rs1_w		(d_rs1_w),
@@ -575,6 +596,7 @@ module myriscv #(`CONFIG) (
 
      .d_busy	(d_busy),
      .e_busy	(e_busy),
+     .m_retired	(m_retired),
      .m_busy	(m_busy),
 
      .m_kill	(m_kill),

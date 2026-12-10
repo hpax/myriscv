@@ -23,7 +23,7 @@ BENCH_SRCS := test.sv extmem.sv busif_test.sv dcache_dma_test.sv \
 WORK      := work
 STAMP     := $(WORK)/.build-stamp
 
-.PHONY: all run check-busif check-dcache-dma check-debug check-sh-rot \
+.PHONY: all run check-busif check-dcache-dma check-debug check-loadforward check-sh-rot \
 	check-counter check-rng check-regfile check-control check-early-alu \
 	check-fetch check-backend-irq clean FORCE
 
@@ -156,6 +156,23 @@ check-debug: $(STAMP)
 	      -G/test/cpu/DEBUG_PC=128 -G/test/cpu/MTVEC_RESET=512 \
 	      +tcm_init=$(TCM_INIT_FILE) +mem_init=$(MEM_INIT_FILE) \
 	      -do debug.tcl || exit $$?; \
+	  done; \
+	done
+
+check-loadforward: $(STAMP)
+	@for cache in 0 12; do \
+	  for bypass in 0 1; do \
+	    for decode in 0 1; do \
+	      echo "dcache_size_bits=$$cache EARLY_BYPASS_MUX=$$bypass ALU_EARLY_DECODE=$$decode"; \
+	      $(VSIM) -t 1ps -c -onfinish stop -voptargs=+acc \
+	        -L altera_ver -L lpm_ver -L sgate_ver -L altera_mf_ver \
+	        -L altera_lnsim_ver -L cycloneive_ver -L work test \
+	        -G/test/cpu/dcache_size_bits=$$cache \
+	        -G/test/cpu/EARLY_BYPASS_MUX=$$bypass \
+	        -G/test/cpu/ALU_EARLY_DECODE=$$decode \
+	        +tcm_init=$(TCM_INIT_FILE) +mem_init=$(MEM_INIT_FILE) \
+	        -do status.tcl || exit $$?; \
+	    done; \
 	  done; \
 	done
 

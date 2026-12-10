@@ -16,6 +16,7 @@ module pipe_ctl #(`CONFIG)
   output	     d_advance,
   input	     e_valid_o,
   input	     m_valid_o,
+  input	     m_retired,
 
   output reg e_valid_i,
   output reg m_valid_i,
@@ -125,7 +126,9 @@ module pipe_ctl #(`CONFIG)
 	  // it being a trap. e_valid_o will be deasserted after the
 	  // kill proper.
 	  if (m_busy | (m_stall & m_valid_i)) begin
-	     // Leave unchanged
+	     // A final load response may retire while E remains held.
+	     if (m_retired)
+	       m_op.rd_m <= 1'b0;
 	  end else if (!e_valid_o) begin
 	     m_valid_i	 <= 1'b0;
 	     m_op	 <= e_op;

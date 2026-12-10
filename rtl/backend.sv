@@ -72,6 +72,7 @@ module backend #(`CONFIG)
  input			   decoded_insn_t m_op,
  output reg		   m_valid_o,
  output reg		   m_busy,
+ output			   m_retired,
 
  // Counters
  input [63:0]		   ctr_time,
@@ -226,6 +227,14 @@ module backend #(`CONFIG)
 	    if (m_dout_be[3]) w_din[31:24] <= m_dout[31:24];
 	 end
    wire [31:0] w_dout = w_din;
+   wire [31:0] m_forward;
+   genvar b;
+   generate
+      for (b = 0; b < 4; b = b + 1) begin : merge_m_forward
+	 assign m_forward[b*8 +: 8] = m_dout_be[b] ? m_dout[b*8 +: 8] :
+						    w_dout[b*8 +: 8];
+      end
+   endgenerate
 
    // GPR bypass network/operand selection
    wire		      d_src_hold = (e_valid_i & e_stall) | e_busy;
@@ -240,7 +249,7 @@ module backend #(`CONFIG)
       if (d_rs1_e)
 	d_srs1 = e_dout;	// Data comes from the E stage
       else if (d_rs1_m)
-	d_srs1 = m_dout;	// Data comes from the M stage
+	d_srs1 = m_forward;	// Merge split-load bytes from M and W
       else if (d_rs1_w)
 	d_srs1 = w_dout;	// Data comes from the W stage
       else
@@ -252,7 +261,7 @@ module backend #(`CONFIG)
       if (d_rs2_e)
 	d_srs2 = e_dout;	// Data comes from the E stage
       else if (d_rs2_m)
-	d_srs2 = m_dout;	// Data comes from the M stage
+	d_srs2 = m_forward;	// Merge split-load bytes from M and W
       else if (d_rs2_w)
 	d_srs2 = w_dout;	// Data comes from the W stage
       else if (!REGFILE_ZERO_INIT && !d_op.rs2.r)
@@ -1074,6 +1083,7 @@ module backend #(`CONFIG)
    wire [31:0] ldst_dout;
    wire [3:0]  ldst_dout_wbe;
    wire	       ldst_dout_valid;
+   wire	       ldst_dout_last;
    wire	       ldst_busy;
 
    logic       ldst_valid;
@@ -1110,11 +1120,14 @@ module backend #(`CONFIG)
      .dout		(ldst_dout),
      .dout_wbe		(ldst_dout_wbe),
      .dout_valid	(ldst_dout_valid),
+     .dout_last		(ldst_dout_last),
      .busy		(ldst_busy),
      .dbus		(dbus)
      );
 
    assign m_busy = ldst_busy;
+   assign m_retired = m_valid_i && m_op.itype == INSN_LD &&
+		      ldst_dout_last && !m_stall;
 
    //
    // LR/SC state machine

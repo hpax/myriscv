@@ -29,6 +29,7 @@ module ldst #(`CONFIG) (
 		output reg [31:0] dout,		   // Load data output
 		output reg [3:0]  dout_wbe,
 		output reg	  dout_valid,
+		output		  dout_last,
 
 		// Set if the pipeline should be held due to misaligned
 		// input or waiting for data.
@@ -116,6 +117,7 @@ module ldst #(`CONFIG) (
    // Note: busy contains dbus_valid_q, because it is asserted by the M
    // stage, but valid is asserted in the E stage.
    assign dout_valid = dbus_valid_q & dbus.ready;
+   assign dout_last = dout_valid & (~misaligned_q | upper_word_q);
    assign busy	     = (dbus_valid_q & (~dbus.ready |
 			(misaligned_q & ~upper_word_q))) |
 		       (dbus_valid_q & dbus.ready & valid);
