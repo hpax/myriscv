@@ -18,13 +18,14 @@ RTL_SRCS := $(addprefix $(RTL_DIR)/, \
 	regfile.sv pipeline.sv myriscv.sv mult.sv ldst.sv fetch.sv \
 	backend.sv decode.sv alu.sv rng.sv icache.sv dcache.sv)
 BENCH_SRCS := test.sv extmem.sv busif_test.sv dcache_dma_test.sv \
-	sh_rot_test.sv counter_test.sv rng_test.sv regfile_test.sv
+	sh_rot_test.sv counter_test.sv rng_test.sv regfile_test.sv \
+	backend_irq_test.sv
 WORK      := work
 STAMP     := $(WORK)/.build-stamp
 
 .PHONY: all run check-busif check-dcache-dma check-debug check-sh-rot \
 	check-counter check-rng check-regfile check-control check-early-alu \
-	check-fetch clean FORCE
+	check-fetch check-backend-irq clean FORCE
 
 all: $(STAMP)
 
@@ -77,10 +78,16 @@ check-counter: $(STAMP)
 check-rng: $(STAMP)
 	$(VSIM) -c -onfinish exit -L work rng_test \
 		-do busif_test.tcl
+	! grep -Eq '\*\* (Error|Fatal)|Errors: [1-9]' transcript
 
 check-regfile: $(STAMP)
 	$(VSIM) -c -onfinish exit -L work regfile_test \
 		-do busif_test.tcl
+
+check-backend-irq: $(STAMP)
+	$(VSIM) -c -onfinish exit -L altera_mf_ver -L work backend_irq_test \
+		-do busif_test.tcl
+	! grep -Eq '\*\* (Error|Fatal)|Errors: [1-9]' transcript
 
 check-control: $(STAMP)
 	@for test in contexts interrupt memory; do \

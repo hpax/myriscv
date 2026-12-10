@@ -893,19 +893,16 @@ module backend #(`CONFIG)
    // Interrupt recognition
    //
    logic [NUM_IRQS:0]	irq_wakeup; // WFI wakeup mask
+   wire [NUM_IRQS:0]	irq_int = d_irqs & irq_intable & mie;
 
    // Note that e_irq_vector must be zero if !e_irq
    always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	e_irq	     <= 1'b0;
 	e_irq_vector <= 'b0;
+	irq_wakeup   <= 'b0;
      end else if (clken) begin
-	// IRQs that generates interrupts
-	logic [NUM_IRQS:0] irq_int;
-
-	irq_int       = d_irqs & irq_intable & mie;
-	irq_wakeup    = d_irqs & irq_waitable;
-
+	irq_wakeup   <= d_irqs & irq_waitable;
 	e_irq	     <= |irq_int;
 
 	// Priority vector encoder
