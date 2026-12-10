@@ -727,7 +727,7 @@ Debug support:
 
 	ebreakm is used if sys_context < CTX_MIN_USER, otherwise ebreaku
 
-	Debug mode is entered at PC_DEBUG at CTX_DEBUG (currently
+	Debug mode is entered at DEBUG_PC at CTX_DEBUG (currently
 	always 1). dpc and dcsr.context reflect the interrupted machine
 	while dcsr.cause contains what would have been the low 6 bits
 	of mcause.
@@ -735,12 +735,14 @@ Debug support:
 	The haltreq port provides a level triggered interrupt into
 	debug mode. It is unmasked on reset, masked on debug mode
 	entry, and unmasked by dret. The debugger software must clear
-	the input if necessary.
+	the input if necessary. Debug entry clears any LR/SC reservation.
 
 	Two new mcause values are defined:
 
 		27		MCAUSE_HALTREQ	haltreq input
 		28		MCAUSE_STEP	single step
+
+	Run the debug regression with `make -C test check-debug`.
 
 CSRs:
 

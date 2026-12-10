@@ -106,7 +106,7 @@ module decode_comb #(`CONFIG)
 	     unique casez (op.funct7[6:2])
 		5'b00010: if (WITH_Zalrsc) begin // LR
 		   if (!STRICT_UNDEFINED
-		       || (op.funct3 <= 3'b010 && !op.rd.r)) begin
+		       || (op.funct3 <= 3'b010 && !op.rs2.r)) begin
 		      op.lrsc		= 1'b1;
 		      op.itype		= INSN_LD;
 		      op.rs2_valid	= 1'b0;
@@ -268,10 +268,11 @@ module decode_comb #(`CONFIG)
 	       end
 	       10'b0011000_000,			// MRET
 	       10'b0111101_000:	begin		// DRET
-		  if (!STRICT_UNDEFINED ||
-		      (op.rs2.r[3:0] == 4'b0010 &&
-		       (op.rs2.r[4] & WITH_debug) == op.funct7[5] &&
-			  !op.rs1.r && !op.rd.r))
+		  if ((!op.funct7[5] || WITH_debug) &&
+		      (!STRICT_UNDEFINED ||
+		       (op.rs2.r[3:0] == 4'b0010 &&
+			(op.rs2.r[4] & WITH_debug) == op.funct7[5] &&
+			!op.rs1.r && !op.rd.r)))
 		    op.itype = INSN_MRET;
 	       end
 	       10'b0001000_000: if (WITH_wfi) begin	// WFI

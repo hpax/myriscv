@@ -37,6 +37,8 @@ module test #(
 
    logic [NUM_IRQS:1]	irq;
    logic [NUM_IRQS:1]	irq_edge;
+   logic		haltreq = 1'b0;
+   logic [15:0]		haltreq_timer = '0;
    wire [IRQ_BITS-1:0]	intack;
    logic [15:0] irq_pend_timer [1:NUM_IRQS];
    logic [15:0]	irq_clr_timer  [1:NUM_IRQS];
@@ -95,6 +97,7 @@ module test #(
      .irq_intack   ( intack ),
      .irq_intable  ( {{NUM_IRQS{1'b1}}, 1'b0} ),
      .irq_waitable ( {{NUM_IRQS{1'b1}}, 1'b0} ),
+     .haltreq	   ( haltreq ),
 
      .buserr	( buserr )
      );
@@ -166,6 +169,12 @@ module test #(
 		      // "TRAP" - test failed with an unexpected trap
 		      quit = 1'b1;
 		   end
+		   20'b1111_1111_1111_0100_1111: begin
+		      // Address -12 controls the debug halt request; bits
+		      // 31:16 optionally delay assertion by that many clocks.
+		      haltreq_timer <= io.wdata[31:16];
+		      haltreq <= io.wdata[0] && !io.wdata[31:16];
+		   end
 		   20'b1111_1110_????_????_????: begin
 		      // Byte address -512 + char:
 		      // Hack to print a single fixed character using only the
@@ -225,6 +234,12 @@ module test #(
 	      end
 	   end
 
+	end
+
+	if (haltreq_timer) begin
+	   haltreq_timer <= haltreq_timer - 1'b1;
+	   if (haltreq_timer == 1)
+	     haltreq <= 1'b1;
 	end
 
 	// IRQ assertion and deassertion

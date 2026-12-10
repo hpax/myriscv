@@ -147,10 +147,6 @@ module backend #(`CONFIG)
    //
    // Registers for debug logic.
    //
-   // Register e_step[1] indicates that the single step trap is
-   // armed; e_step[0] that a single step trap should be taken
-   // immediately.
-   //
    logic [31:0]  dpc;
    dcsr_t        dcsr;
 
@@ -650,9 +646,9 @@ module backend #(`CONFIG)
    // Values to write to these register IF they are to be written...
    logic [31:0]	e_mepc;		// Also used for dpc
    logic [31:0]	e_mcause;
-   dcsr_t       e_dcsr;
+   rcontext_t   e_dcontext;
    logic	e_dret;		// Handling a DRET
-   logic	e_dentry;	// Handling a single step event
+   logic	e_dentry;	// Entering debug mode
    logic	e_irq;		// An unmasked IRQ is pending
    logic [IRQ_BITS-1:0] e_irq_vector; // Vector for e_irq;
    logic	e_take_irq;	// Taking an interrupt
@@ -740,9 +736,7 @@ module backend #(`CONFIG)
 	e_trap 		   = 1'b0;
         e_mepc 		   = { e_pc[31:1], ~e_op.i16 };
 	e_mcause 	   = 32'bx;
-	e_dcsr 		   = 32'bx;
-	e_dcsr.mcontext    = e_op.mcontext;
-	e_dcsr.cause 	   = DCAUSE_NONE;
+	e_dcontext	   = e_op.mcontext.m;
 	e_dret 		   = 1'b0;
 	e_dentry 	   = 1'b0;
 	e_take_irq         = 1'b0;
@@ -848,9 +842,10 @@ module backend #(`CONFIG)
 		 e_restartpc		= mtvec_addr;
 		 e_restart_mcontext.m	= CTX_MACHINE;
 	      end
-	   end else if (WITH_debug & e_step) begin
+	   end else if (WITH_debug & e_step & ~e_stall) begin
 	      e_mepc			= e_next_pc;
 	      e_mcause			= MCAUSE_STEP;
+	      e_dcontext		= e_restart_mcontext.m;
 	      e_restartpc		= DEBUG_PC;
 	      e_restart_mcontext.m	= CTX_DEBUG;
 	      e_restart			= 1'b1;
@@ -861,14 +856,15 @@ module backend #(`CONFIG)
 	end
 
 	if (e_acceptable & ~e_trap & ~e_dentry) begin
-	   if (WITH_debug & e_haltreq) begin
+	   if (WITH_debug & e_haltreq & ~e_dbg_hold & ~e_stall) begin
 	      e_mepc			= e_next_pc;
 	      e_mcause			= MCAUSE_HALTREQ;
+	      e_dcontext		= e_restart_mcontext.m;
 	      e_restartpc		= DEBUG_PC;
 	      e_restart_mcontext.m	= CTX_DEBUG;
 	      e_restart			= 1'b1;
 	      e_dentry			= 1'b1;
-	   end else if (e_irq_ok) begin
+	   end else if (e_irq & e_irq_ok & ~e_stall) begin
 	      e_mepc			= e_next_pc;
 	      e_mcause			= MCAUSE_IRQ | e_irq_vector;
 	      e_restartpc		= mtvec_addr;
@@ -900,9 +896,11 @@ module backend #(`CONFIG)
 	e_debugging	<= 1'b0;
 	e_step		<= 1'b0;
      end else if (clken) begin
-	e_haltreq	<= d_haltreq & ~e_dentry & ~e_debugging;
+	e_haltreq	<= WITH_debug & d_haltreq & ~e_dentry & ~e_debugging;
 	e_debugging	<= (e_debugging | e_dentry) & ~e_dret;
-	if (e_accept & ~e_trap)
+	if (e_dentry)
+	  e_step	<= 1'b0;
+	else if (e_accept & ~e_trap & ~e_stall)
 	  e_step	<= e_dret & dcsr.step;
      end
 
@@ -916,7 +914,6 @@ module backend #(`CONFIG)
      if (~rst_n) begin
 	e_irq	     <= 1'b0;
 	e_irq_vector <= 'b0;
-	e_haltreq    <= 1'b0;
      end else if (clken) begin
 	// IRQs that generates interrupts
 	logic [NUM_IRQS:0] irq_int;
@@ -930,9 +927,6 @@ module backend #(`CONFIG)
 	e_irq_vector <= 'b0;
 	for (int i = NUM_IRQS; i > 0; i--)
 	  if (irq_int[i]) e_irq_vector <= i;
-
-	// Halt request input
-	e_haltreq    <= WITH_debug & d_haltreq;
      end
 
    assign e_waiting = e_valid_i & e_op.undead &
@@ -950,6 +944,7 @@ module backend #(`CONFIG)
    reg	       m_dentry;	// debug mode entry
    reg [31:0]  m_mepc;		// epc to be written if m_xcpt
    reg [31:0]  m_mcause;	// mcause to be written in m_xcpt
+   rcontext_t  m_dcontext;	// interrupted context on debug entry
    reg	       m_fencei;	// Don't unkill until the real M stage is done
 
    always @(negedge rst_n or posedge clk)
@@ -965,13 +960,14 @@ module backend #(`CONFIG)
 	m_restart_retstack   <= 'bx;
 	m_mepc 		     <= 32'bx;
 	m_mcause 	     <= 32'bx;
+	m_dcontext	     <= 'bx;
      end else if (clken & ~(m_fencei & (dbus.busy | m_busy | m_valid_o))) begin
 	// For FENCE.I, keep asserting kill until the pipeline
 	// is fully drained (the result of the last active instruction
 	// has been accepted into the W stage.)
 	m_kill 		   <= e_kill;
 	m_fencei 	   <= e_fencei;
-	m_trap 		   <= e_trap & ~e_dentry;
+	m_trap 		   <= e_trap;
 	m_xcpt 		   <= (e_trap | e_take_irq) & ~e_dentry;
 	m_dentry           <= e_dentry;
 	m_restartpc 	   <= e_restartpc & PC_MASK;
@@ -980,6 +976,7 @@ module backend #(`CONFIG)
 	  m_restart_retstack <= e_op.retstack;
 	m_mepc		   <= e_mepc & (PC_MASK | 1);
 	m_mcause	   <= e_mcause;
+	m_dcontext	   <= e_dcontext;
      end
 
    // Handle intack and d_irq_clear
@@ -1022,9 +1019,10 @@ module backend #(`CONFIG)
 	else if (csrw_mepc)
 	  mepc  <= e_csr_wval & (PC_MASK | 1);
 
-	if (m_dentry)
+	if (m_dentry) begin
 	  dcsr.cause <= m_mcause[5:0];
-	else if (csrw_dcsr)
+	  dcsr.mcontext <= m_dcontext & CTX_MASK;
+	end else if (csrw_dcsr)
 	  dcsr <= dcsr_val(e_csr_wval, WITH_debug);
 
 	if (m_xcpt)
@@ -1163,7 +1161,7 @@ module backend #(`CONFIG)
 	      lrsc_hold_q   <= 1'b0;
 	   end else if (clken) begin
 	      lrsc_hold_q <= WITH_Ziccrse & lrsc_hold_q & ~lrsc_clear_hold;
-	      if (is_sc | m_xcpt) begin
+	      if (is_sc | m_xcpt | m_dentry) begin
 		 lrsc_resv   <= 1'b0;
 		 lrsc_hold_q <= 1'b0;
 	      end else if (is_lr) begin

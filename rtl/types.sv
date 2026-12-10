@@ -57,6 +57,7 @@ typedef struct packed {
    logic [3:0] debugver;
    logic [1:0] resv3;
    rcontext_t  mcontext;
+   logic [1:0] resv2;
    logic       cetrig;
    logic       pelp;
    logic       ebreakvu;

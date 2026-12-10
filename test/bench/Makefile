@@ -21,7 +21,7 @@ BENCH_SRCS := test.sv extmem.sv busif_test.sv dcache_dma_test.sv
 WORK      := work
 STAMP     := $(WORK)/.build-stamp
 
-.PHONY: all run check-busif check-dcache-dma clean FORCE
+.PHONY: all run check-busif check-dcache-dma check-debug clean FORCE
 
 all: $(STAMP)
 
@@ -62,6 +62,21 @@ check-busif: $(STAMP)
 check-dcache-dma: $(STAMP)
 	$(VSIM) -c -onfinish exit -L work dcache_dma_test \
 		-do busif_test.tcl
+
+check-debug: $(STAMP)
+	@for debug in 0 1; do \
+	  for strict in 0 1; do \
+	    echo "WITH_debug=$$debug STRICT_UNDEFINED=$$strict"; \
+	    $(VSIM) -t 1ps -c -onfinish stop -voptargs=+acc \
+	      -L altera_ver -L lpm_ver -L sgate_ver -L altera_mf_ver \
+	      -L altera_lnsim_ver -L cycloneive_ver -L work test \
+	      -G/test/cpu/WITH_debug=$$debug \
+	      -G/test/cpu/STRICT_UNDEFINED=$$strict \
+	      -G/test/cpu/DEBUG_PC=128 -G/test/cpu/MTVEC_RESET=512 \
+	      +tcm_init=$(TCM_INIT_FILE) +mem_init=$(MEM_INIT_FILE) \
+	      -do debug.tcl || exit $$?; \
+	  done; \
+	done
 
 clean:
 	-$(QUESTA_ENV) vdel -lib $(WORK) -all

@@ -34,7 +34,7 @@ mem_start  := 0x40000000
 
 .SECONDARY:
 
-.PHONY: all tests bench run run-dma-ownership run-dma-no-ram $(TESTNAMES) $(addprefix run-,$(TESTNAMES))
+.PHONY: all tests bench run check-debug run-dma-ownership run-dma-no-ram $(TESTNAMES) $(addprefix run-,$(TESTNAMES))
 
 LIB = lib/libtest.a
 LIBCSRC = $(wildcard lib/*.c)
@@ -49,6 +49,11 @@ bench:
 	$(MAKE) -C $(BENCH)
 
 run: $(addprefix run-,$(TESTNAMES))
+
+check-debug: debug
+	$(MAKE) -C $(BENCH) check-debug \
+		TCM_INIT_FILE=$(abspath tests/debug/debug.tcm.hex) \
+		MEM_INIT_FILE=$(abspath tests/debug/debug.mem.hex)
 
 run-dma-ownership: memory
 	$(MAKE) -C $(BENCH) run TEST=memory \
