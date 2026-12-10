@@ -411,7 +411,7 @@ module fetch #(`CONFIG)
 
    // f2_have_data is true if ibus.rdata contains usable data
    reg		     ibus_valid_q;
-   wire		     f2_have_data = ibus_valid_q & ibus.ready & ~f_stalled;
+   wire		     f2_have_data = ibus_valid_q & ibus.ready;
 
    // This benefits simulation by catching data read from the
    // bus while not ready.
@@ -451,14 +451,14 @@ module fetch #(`CONFIG)
    // Advance ibus.a if and only if the input was accepted.
    // Unless this is a predicted branch, always advance to the next
    // *fetch datum*, not necessarily the next *instruction*.
-   assign f1_advance = f2_have_data & ~(pref_valid & f2_is_16);
+   assign f1_advance = f2_have_data & ~f_stalled & ~(pref_valid & f2_is_16);
 
    always_comb
      if (br_take && f2_advance) begin
 	ibus.a = next_pc & PC_MASK;
 	ibus.a[1:0] = 2'b00;	// Meaningless bits
      end else begin
-	ibus.a = add_pc(ibus_a_q, {f1_advance, 2'b00});
+	ibus.a = f1_advance ? add_pc(ibus_a_q, 32'd4) : ibus_a_q;
      end
 
    // Early register file decode; this should be possible to do
@@ -513,7 +513,7 @@ module fetch #(`CONFIG)
 	       ibus_valid_q	<= ibus.valid;
 	       ibus_a_q         <= ibus.a;
 
-	       if (f2_have_data) begin
+	       if (f2_have_data && !f_stalled) begin
 		  pref_16    <= iword[31:16];
 		  pref_valid <= f1_advance;
 	       end
