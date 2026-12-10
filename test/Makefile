@@ -34,7 +34,10 @@ mem_start  := 0x40000000
 
 .SECONDARY:
 
-.PHONY: all tests bench run check-debug check-control check-early-alu check-fetch run-dma-ownership run-dma-no-ram $(TESTNAMES) $(addprefix run-,$(TESTNAMES))
+.PHONY: all tests bench run check-debug check-control check-early-alu \
+	check-fetch check-gdbstub \
+	run-dma-ownership run-dma-no-ram \
+	$(TESTNAMES) $(addprefix run-,$(TESTNAMES))
 
 LIB = lib/libtest.a
 LIBCSRC = $(wildcard lib/*.c)
@@ -63,6 +66,15 @@ check-early-alu: memory
 
 check-fetch: memory
 	$(MAKE) -C $(BENCH) check-fetch TEST_DIR=$(abspath tests)
+
+check-gdbstub: gdbstub
+	$(MAKE) -C gdb check
+	$(MAKE) -C $(BENCH) run \
+		TCM_INIT_FILE=$(abspath tests/gdbstub/gdbstub.tcm.hex) \
+		MEM_INIT_FILE=$(abspath tests/gdbstub/gdbstub.mem.hex) \
+		VSIMOPT='-c -onfinish stop -voptargs=+acc \
+			-G/test/cpu/WITH_debug=1 -G/test/cpu/DEBUG_PC=128 \
+			-do gdbstub.tcl'
 
 run-dma-ownership: memory
 	$(MAKE) -C $(BENCH) run TEST=memory \
@@ -131,6 +143,7 @@ clean:
 
 CFLAGS_lib/utoa.c += -fno-unroll-loops
 CFLAGS_tests/ctest/print.c += -fno-unroll-loops
+CFLAGS_gdb/gdbstub.c += -ffreestanding
 
 tests.d: $(TESTDIRS)
 	( for d in $(TESTDIRS); do \

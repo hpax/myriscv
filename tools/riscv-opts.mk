@@ -1,9 +1,9 @@
 # Tuple name
-riscv_tuple	:= riscv32-myriscv-none-elf
+riscv_tuple	:= riscv32-myriscv-elf
 
 # Extra flags during tools build
 # -menable-experimental-extensions needed for the Zilx extension
-riscv_target_flags :=	-target riscv32-myriscv-none-elf -mcpu=myriscv \
+riscv_target_flags :=	-target $(riscv_tuple) -mcpu=myriscv \
 			-menable-experimental-extensions \
 			-mno-strict-align \
 			-O2 -glldb \
