@@ -29,12 +29,10 @@ module backend #(`CONFIG)
  input			   regnum_t f_rs2,
 
  // IRQ pending bitmask. Note that there is no IRQ 0 since that vector
- // is reserved for exceptions; e_intack == 0 means no interrupt taken.
- // Bit 0 is included in these bitmasks mostly to make simulation easier
- // to read.
+ // is reserved for exceptions; bit 0 is included in these bitmasks
+ // mostly to make the RTL and simulation traces easier to read.
  input [NUM_IRQS:0]	   d_irqs,
  output reg [NUM_IRQS:0]   d_irqs_clear, // Clear edge-triggered interrupts
- output reg [IRQ_BITS-1:0] e_intack,
 
  // Debug halt request input
  input			   d_haltreq,
@@ -122,20 +120,20 @@ module backend #(`CONFIG)
    reg [31:0]  mtvec	   = mtvec_reset;
    reg [31:0]  mepc;
    reg [31:0]  mcause;
-   reg [NUM_IRQS:0] mie        = 'b0;
+   reg [NUM_IRQS:0] mie	       = 'b0;
    reg [CONTEXTS-1:0] cie = 'b0; // Context interrupt enable
    wire [31:0] csrval_misa = WITH_misa ? MISA : 32'b0;
 
    //
    // Registers for debug logic.
    //
-   logic [31:0]  dpc;
-   dcsr_t        dcsr;
+   logic [31:0]	 dpc;
+   dcsr_t	 dcsr;
 
    wire [31:0] csrval_ncontexts;
    assign csrval_ncontexts[31:16] = 16'b0;
    assign csrval_ncontexts[15:8]  = WITH_ncontexts ? CONTEXTS-1 : 8'b0;
-   assign csrval_ncontexts[7:0]   = WITH_ncontexts ? CTX_MIN_USER : 8'b0;
+   assign csrval_ncontexts[7:0]	  = WITH_ncontexts ? CTX_MIN_USER : 8'b0;
 
    //
    // Pipeline control signals and pipeline stage input/output
@@ -156,7 +154,7 @@ module backend #(`CONFIG)
    logic lrsc_hold;		// Inhibit interrupts (atomic sequence)
 
    // E-stage pipeline synchronization signals
-   logic	   e_restart;           // Pipeline restart needed
+   logic	   e_restart;		// Pipeline restart needed
    logic	   e_trap;		// Taking a trap
    logic	   e_dbg_hold;		// Holding interrupts for single step
    logic	   e_really_busy;	// Uninterruptably busy
@@ -165,8 +163,8 @@ module backend #(`CONFIG)
    logic	   e_pc_ok;		// e_op.pc == e_pc
 
    assign e_really_busy = 1'b0;
-   assign e_busy        = e_waiting | e_really_busy;
-   assign e_irq_ok      = cie[e_op.mcontext.m & CTX_MASK] &
+   assign e_busy	= e_waiting | e_really_busy;
+   assign e_irq_ok	= cie[e_op.mcontext.m & CTX_MASK] &
 			  ~lrsc_hold & ~e_dbg_hold & ~e_really_busy;
 
    // e_op contains an instruction which *could* be accepted.
@@ -360,18 +358,18 @@ module backend #(`CONFIG)
 
    always_comb begin
       dcache_lookup_valid    = d_advance & insn_mem(d_op.itype);
-      dcache_lookup_cbo      = CBO_NONE;
-      dcache_lookup_wrq      = d_op.itype[0];
+      dcache_lookup_cbo	     = CBO_NONE;
+      dcache_lookup_wrq	     = d_op.itype[0];
 
       unique case (d_op.itype)
 	 INSN_CBO: begin
-            unique casez (d_op.rs2.r)
-              5'b00000: dcache_lookup_cbo = CBO_INVAL;
-              5'b00001: dcache_lookup_cbo = CBO_CLEAN;
-              5'b00010: dcache_lookup_cbo = CBO_FLUSH;
-              default:  dcache_lookup_cbo = CBO_X;
-            endcase
-            dcache_lookup_valid = dcache_lookup_valid &
+	    unique casez (d_op.rs2.r)
+	      5'b00000: dcache_lookup_cbo = CBO_INVAL;
+	      5'b00001: dcache_lookup_cbo = CBO_CLEAN;
+	      5'b00010: dcache_lookup_cbo = CBO_FLUSH;
+	      default:	dcache_lookup_cbo = CBO_X;
+	    endcase
+	    dcache_lookup_valid = dcache_lookup_valid &
 				  cbo_valid(dcache_lookup_cbo);
 	 end
 	default: begin
@@ -460,7 +458,7 @@ module backend #(`CONFIG)
    logic [31:0]	e_csr_rval;
    logic [31:0]	e_csr_wval;
 
-   wire  [11:0]	ncsr = e_op.imm[11:0];
+   wire	 [11:0]	ncsr = e_op.imm[11:0];
 
    // For a CSR with read side effects, the read side effect
    // should be conditioned on e_accept & e_op.csrr.
@@ -475,8 +473,11 @@ module backend #(`CONFIG)
 	  e_csr_rval  = mepc;
 	CSR_DPC:
 	  e_csr_rval  = WITH_debug ? dpc : 32'b0;
-	CSR_DCSR:
-	  e_csr_rval  = dcsr_val(dcsr, WITH_debug);
+	CSR_DCSR: if (WITH_debug) begin
+	   dcsr_t dcsr_readback;
+	   dcsr_readback = dcsr_val(dcsr, WITH_debug);
+	   dcsr_readback.debugging = e_debugging; // An E-stage register
+	end
 	CSR_MCAUSE:
 	  e_csr_rval  = mcause;
 	CSR_TIME:
@@ -510,7 +511,7 @@ module backend #(`CONFIG)
 	CSR_USER_CONTEXT:
 	  e_csr_rval  = e_op.mcontext.u & CTX_MASK;
 	CSR_SYS_CONTEXT:
-	  e_csr_rval  = WITH_sys_context ? e_op.mcontext.m & CTX_MASK : 32'b0;
+	  e_csr_rval  = e_op.mcontext.m & CTX_MASK;
 	CSR_NCONTEXTS:
 	  e_csr_rval  = csrval_ncontexts;
 	CSR_CIE:
@@ -528,9 +529,9 @@ module backend #(`CONFIG)
 
    always_comb
      unique casez (e_op.funct3)
-       3'b?01:  e_csr_wval  = e_src1;
-       3'b?10:  e_csr_wval  = e_csr_rval |  e_src1;
-       3'b?11:  e_csr_wval  = e_csr_rval & ~e_src1;
+       3'b?01:	e_csr_wval  = e_src1;
+       3'b?10:	e_csr_wval  = e_csr_rval |  e_src1;
+       3'b?11:	e_csr_wval  = e_csr_rval & ~e_src1;
        default: e_csr_wval  = 32'bx;
      endcase
 
@@ -548,31 +549,31 @@ module backend #(`CONFIG)
 
    always_comb
      begin
-        csrw_mtvec	  = 1'b0;
-        csrw_mepc	  = 1'b0;
-        csrw_mcause	  = 1'b0;
-	csrw_dpc          = 1'b0;
-	csrw_dcsr         = 1'b0;
-        csrw_mip	  = 1'b0;
-        csrw_mie	  = 1'b0;
-        csrw_mstatus	  = 1'b0;
-        csrw_user_context = 1'b0;
-        csrw_cie	  = 1'b0;
-        csrw_mscratch	  = 1'b0;
+	csrw_mtvec	  = 1'b0;
+	csrw_mepc	  = 1'b0;
+	csrw_mcause	  = 1'b0;
+	csrw_dpc	  = 1'b0;
+	csrw_dcsr	  = 1'b0;
+	csrw_mip	  = 1'b0;
+	csrw_mie	  = 1'b0;
+	csrw_mstatus	  = 1'b0;
+	csrw_user_context = 1'b0;
+	csrw_cie	  = 1'b0;
+	csrw_mscratch	  = 1'b0;
 
 	if (e_valid_i & e_op.undead & ~m_kill & e_pc_ok & e_op.csrw) begin
 	   unique case (ncsr)
 	     CSR_MTVEC:		csrw_mtvec	  = |MTVEC_WMASK;
-	     CSR_MEPC:          csrw_mepc	  = 1'b1;
-	     CSR_MCAUSE:        csrw_mcause	  = 1'b1;
-	     CSR_DPC:           csrw_dpc	  = WITH_debug;
-	     CSR_DCSR:          csrw_dcsr         = WITH_debug;
-	     CSR_MIP:           csrw_mip	  = NUM_IRQS != 0;
-	     CSR_MIE:           csrw_mie	  = NUM_IRQS != 0;
-	     CSR_MSTATUS:       csrw_mstatus	  = WITH_mstatus;
-	     CSR_USER_CONTEXT:  csrw_user_context = 1'b1;
+	     CSR_MEPC:		csrw_mepc	  = 1'b1;
+	     CSR_MCAUSE:	csrw_mcause	  = 1'b1;
+	     CSR_DPC:		csrw_dpc	  = WITH_debug;
+	     CSR_DCSR:		csrw_dcsr	  = WITH_debug;
+	     CSR_MIP:		csrw_mip	  = NUM_IRQS != 0;
+	     CSR_MIE:		csrw_mie	  = NUM_IRQS != 0;
+	     CSR_MSTATUS:	csrw_mstatus	  = WITH_mstatus;
+	     CSR_USER_CONTEXT:	csrw_user_context = 1'b1;
 	     CSR_CIE:		csrw_cie	  = NUM_IRQS != 0;
-	     CSR_MSCRATCH:      csrw_mscratch	  = WITH_mscratch;
+	     CSR_MSCRATCH:	csrw_mscratch	  = WITH_mscratch;
 	     default: begin end
 	   endcase
 	end
@@ -615,24 +616,24 @@ module backend #(`CONFIG)
    // e_succ_pc and e_next_pc are *not* masked, in order to detect
    // the BADPC trap.
    //
-   reg   [31:0] e_pc;
+   reg	 [31:0] e_pc;
    logic [31:0] e_restartpc;
-   mcontext_t   e_restart_mcontext;
+   mcontext_t	e_restart_mcontext;
    logic [31:0]	e_succ_pc;
    logic [31:0]	e_next_pc;
    logic [31:0]	e_jump_pc;
 
-   logic	 e_fencei;
+   logic	e_fencei;
 
    // Debug feature state
+   logic	e_debugging;	// In debug mode (the real dcsr.debugging)
    logic	e_step;		// Stop after the very next instruction
    logic	e_haltreq;	// haltreq latch
-   logic	e_debugging;	// In debug mode
 
    // Values to write to these register IF they are to be written...
    logic [31:0]	e_mepc;		// Also used for dpc
    logic [31:0]	e_mcause;
-   rcontext_t   e_dcontext;
+   rcontext_t	e_dcontext;
    logic	e_dret;		// Handling a DRET
    logic	e_dentry;	// Entering debug mode
    logic	e_irq;		// An unmasked IRQ is pending
@@ -713,19 +714,19 @@ module backend #(`CONFIG)
 
    always_comb
      begin
-	e_fencei 	   = 1'b0;
-	e_succ_pc 	   = e_pc;
-	e_next_pc 	   = e_pc;
-	e_restartpc 	   = e_pc;
-	e_restart 	   = 1'b0;
+	e_fencei	   = 1'b0;
+	e_succ_pc	   = e_pc;
+	e_next_pc	   = e_pc;
+	e_restartpc	   = e_pc;
+	e_restart	   = 1'b0;
 	e_restart_mcontext = e_op.mcontext;
-	e_trap 		   = 1'b0;
-        e_mepc 		   = { e_pc[31:1], ~e_op.i16 };
-	e_mcause 	   = 32'bx;
+	e_trap		   = 1'b0;
+	e_mepc		   = { e_pc[31:1], ~e_op.i16 };
+	e_mcause	   = 32'bx;
 	e_dcontext	   = e_op.mcontext.m;
-	e_dret 		   = 1'b0;
-	e_dentry 	   = 1'b0;
-	e_take_irq         = 1'b0;
+	e_dret		   = 1'b0;
+	e_dentry	   = 1'b0;
+	e_take_irq	   = 1'b0;
 
 	if (e_accept) begin
 	   e_succ_pc  += e_op.i16 ? 3'd2 : 3'd4;
@@ -734,25 +735,25 @@ module backend #(`CONFIG)
 	   unique case (e_op.itype)
 	     INSN_ERR: if (TRAP_BADINSN) begin
 		e_trap		      = 1'b1;
-		e_mcause              = MCAUSE_BADINSN;
+		e_mcause	      = MCAUSE_BADINSN;
 	     end
 	     INSN_ECALL: begin
-		e_trap                = 1'b1;
-		e_mcause              = e_op.imm[0]
+		e_trap		      = 1'b1;
+		e_mcause	      = e_op.imm[0]
 					? MCAUSE_BREAK : MCAUSE_ECALLM;
 	     end
 	     INSN_TRAP: begin
 		if (WITH_Xpaitrap) begin
-		   e_trap             = e_cmp_out;
-		   e_mcause           = MCAUSE_CTRAP | e_op.rd.r;
+		   e_trap	      = e_cmp_out;
+		   e_mcause	      = MCAUSE_CTRAP | e_op.rd.r;
 		end else begin
-		   e_trap             = 1'b1;
-		   e_mcause           = MCAUSE_BADINSN;
+		   e_trap	      = 1'b1;
+		   e_mcause	      = MCAUSE_BADINSN;
 		end
 	     end
 	     INSN_ALU: if (TRAP_BADALU) begin
-		e_trap                = e_aluctl.unit == ALUSRC_ERR;
-		e_mcause              = MCAUSE_BADINSN;
+		e_trap		      = e_aluctl.unit == ALUSRC_ERR;
+		e_mcause	      = MCAUSE_BADINSN;
 	     end
 	     INSN_XALU: begin
 		if (TRAP_BADALU) begin
@@ -769,10 +770,10 @@ module backend #(`CONFIG)
 	     end
 	     INSN_BR: begin
 		if (e_cmp_out)
-		  e_next_pc          = e_op.imm;
+		  e_next_pc	     = e_op.imm;
 	     end
 	     INSN_MRET: begin
-		e_restart               = 1'b1;
+		e_restart		= 1'b1;
 		if (WITH_debug && e_op.funct7[5]) begin
 		   // DRET
 		   e_next_pc		= dpc & PC_MASK;
@@ -821,8 +822,8 @@ module backend #(`CONFIG)
 	   if (e_trap) begin
 	      if (e_redirect_traps) begin
 		 e_restartpc		= DEBUG_PC;
-		 e_restart_mcontext.m   = CTX_DEBUG;
-		 e_dentry               = 1'b1;
+		 e_restart_mcontext.m	= CTX_DEBUG;
+		 e_dentry		= 1'b1;
 	      end else begin
 		 e_restartpc		= mtvec_addr;
 		 e_restart_mcontext.m	= CTX_MACHINE;
@@ -880,9 +881,18 @@ module backend #(`CONFIG)
 	e_haltreq	<= 1'b0;
 	e_debugging	<= 1'b0;
 	e_step		<= 1'b0;
-     end else if (clken) begin
-	e_haltreq	<= WITH_debug & d_haltreq & ~e_dentry & ~e_debugging;
-	e_debugging	<= (e_debugging | e_dentry) & ~e_dret;
+     end else if (WITH_debug & clken) begin
+	e_haltreq	<= d_haltreq & ~e_dentry & ~e_debugging;
+
+	if (e_dentry)
+	  e_debugging	<= 1'b1;
+	else if (e_dret)
+	  e_debugging	<= 1'b0;
+	else if (csrw_dcsr) begin
+	   dcsr_t dcsr_wval = dcsr_val(csrw_dcsr, WITH_debug);
+	   e_debugging   <= dcsr_wval.debugging;
+	end
+
 	if (e_dentry)
 	  e_step	<= 1'b0;
 	else if (e_accept & ~e_trap & ~e_stall)
@@ -911,9 +921,21 @@ module backend #(`CONFIG)
 	  if (irq_int[i]) e_irq_vector <= i;
      end
 
-   assign e_waiting = e_valid_i & e_op.undead &
-		      (e_op.itype == INSN_WAIT) &
-		      ~|(irq_wakeup & ~e_src1);
+   // Handle intack and d_irq_clear
+   always_comb begin
+      d_irqs_clear  = 32'b0;
+      if (e_take_irq)
+	d_irqs_clear[e_irq_vector] = 1'b1;
+      if (csrw_mip)
+	 d_irqs_clear |= e_csr_wval;	 // Write 1 to clear
+      d_irqs_clear &= irq_intable | irq_waitable;
+   end
+
+   always_comb begin
+      e_waiting = 1'b0;
+      if (WITH_wfi & e_valid_i & e_op.undead & e_op.itype == INSN_WAIT)
+	 e_waiting = !(irq_wakeup & ~e_src1);
+   end
 
    //
    // Register for pipeline kill "think cycle"
@@ -935,24 +957,24 @@ module backend #(`CONFIG)
 	m_fencei	     <= 1'b0;
 	m_trap		     <= 1'b0;
 	m_xcpt		     <= 1'b0;
-	m_dentry             <= 1'b0;
+	m_dentry	     <= 1'b0;
 	m_restartpc	     <= RESET_PC & PC_MASK;
 	m_restart_mcontext.m <= CTX_MACHINE;
 	m_restart_mcontext.u <= CTX_INIT_USER;
 	m_restart_retstack   <= 'bx;
-	m_mepc 		     <= 32'bx;
-	m_mcause 	     <= 32'bx;
+	m_mepc		     <= 32'bx;
+	m_mcause	     <= 32'bx;
 	m_dcontext	     <= 'bx;
      end else if (clken & ~(m_fencei & (dbus.busy | m_busy | m_valid_o))) begin
 	// For FENCE.I, keep asserting kill until the pipeline
 	// is fully drained (the result of the last active instruction
 	// has been accepted into the W stage.)
-	m_kill 		   <= e_kill;
-	m_fencei 	   <= e_fencei;
-	m_trap 		   <= e_trap;
-	m_xcpt 		   <= (e_trap | e_take_irq) & ~e_dentry;
-	m_dentry           <= e_dentry;
-	m_restartpc 	   <= e_restartpc & PC_MASK;
+	m_kill		   <= e_kill;
+	m_fencei	   <= e_fencei;
+	m_trap		   <= e_trap;
+	m_xcpt		   <= (e_trap | e_take_irq) & ~e_dentry;
+	m_dentry	   <= e_dentry;
+	m_restartpc	   <= e_restartpc & PC_MASK;
 	m_restart_mcontext <= e_restart_mcontext;
 	if (e_accept)
 	  m_restart_retstack <= e_op.retstack;
@@ -960,18 +982,6 @@ module backend #(`CONFIG)
 	m_mcause	   <= e_mcause;
 	m_dcontext	   <= e_dcontext;
      end
-
-   // Handle intack and d_irq_clear
-   always_comb begin
-      e_intack      = 'b0;
-      d_irqs_clear  = 'b0;
-      if (e_take_irq) begin
-	 e_intack     = e_irq_vector;
-	 d_irqs_clear = 1'b1 << e_irq_vector;
-      end else if (csrw_mip) begin
-	 d_irqs_clear = e_csr_wval[NUM_IRQS:0]; // Write 1 to clear
-      end
-   end
 
    //
    // Handle mepc, mcause, mtvec, mie, cie
@@ -997,15 +1007,16 @@ module backend #(`CONFIG)
 	  dpc <= e_csr_wval & (PC_MASK | 1);
 
 	if (m_xcpt)
-	  mepc  <= m_mepc & (PC_MASK | 1);
+	  mepc	<= m_mepc & (PC_MASK | 1);
 	else if (csrw_mepc)
-	  mepc  <= e_csr_wval & (PC_MASK | 1);
+	  mepc	<= e_csr_wval & (PC_MASK | 1);
 
 	if (m_dentry) begin
-	  dcsr.cause <= m_mcause[5:0];
-	  dcsr.mcontext <= m_dcontext & CTX_MASK;
-	end else if (csrw_dcsr)
-	  dcsr <= dcsr_val(e_csr_wval, WITH_debug);
+	   dcsr.cause	 <= m_mcause[5:0];
+	   dcsr.mcontext <= m_dcontext & CTX_MASK;
+	end else if (csrw_dcsr) begin
+	   dcsr		 <= dcsr_val(e_csr_wval, WITH_debug);
+	end
 
 	if (m_xcpt)
 	  mcause <= m_mcause;
@@ -1069,7 +1080,7 @@ module backend #(`CONFIG)
    always_comb begin
       ldst_valid = e_accept & insn_mem(e_op.itype) &
 		   !(e_op.lrsc && e_op.itype == INSN_ST && !lrsc_resv);
-      ldst_cbo   = CBO_NONE;
+      ldst_cbo	 = CBO_NONE;
 
       if (ldst_valid && e_op.itype == INSN_CBO) begin
 	 unique casez (e_op.rs2.r)
@@ -1140,7 +1151,7 @@ module backend #(`CONFIG)
       if (WITH_Zalrsc) begin : zalrsc
 	 always_ff @(negedge rst_n or posedge clk)
 	   if (~rst_n) begin
-	      lrsc_resv     <= 1'b0;
+	      lrsc_resv	    <= 1'b0;
 	      lrsc_hold_q   <= 1'b0;
 	   end else if (clken) begin
 	      lrsc_hold_q <= WITH_Ziccrse & lrsc_hold_q & ~lrsc_clear_hold;

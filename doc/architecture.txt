@@ -526,28 +526,26 @@ Register contexts:
 	of a "forced large" register file by providing multiple
 	register contexts (register banks.)
 
-	One register context (machine context, context 0) is used for
+	One register context (CTX_MACHINE, always 0) is used for
 	interrupts/exceptions; the CPU will automatically switch to
-	this context, and return when executing MRET.
+	this context on reset, interrupts, or exceptions.
 
 	There is typically no need for scratch register CSRs (although
 	mscratch can be enabled if desired, mainly as a test feature);
 	however, software can reserve register contexts for scratch if
 	needed.
 
-	The pa.user_context CSR contains the current user context; the
-	operating system can set this to quickly switch
+	The pa.user_context CSR (read/write) contains the current user
+	context; the operating system can set this to quickly switch
 	tasks. pa.user_context is *not* changed when going to machine
 	context or when transferring to a specific context with the
 	.sc instructions (which are intended primarity for switching
-	to machine context.) The user context CSR is writable.
+	to machine context.) The pa.user_context CSR is read/write.
 
-	The optional pa.sys_context CSR (WITH_sys_context) contains the
-	currently executing context. This is set to on interrupts,
-	exceptions or when using the .sc instructions (see below); it
-	is set to pa.user_context when the mret instruction is executed.
-	It is a readonly CSR if enabled; the underlying register
-	always exists.
+	The pa.sys_context readonly CSR contains the currently executing
+	context. This is set to on interrupts, exceptions or when
+	using the .sc instructions (see below); it is set to
+	pa.user_context when the mret instruction is executed.
 
 	The following special instructions are provided that provide
 	access across register contexts. CUSTOM1 is used for register
@@ -556,44 +554,47 @@ Register contexts:
 
 		pa.add.xu	- funct3 == 000, funct7 == 0000000
 		pa.sub.xu	- funct3 == 000, funct7 == 0100000
-			  rs1 is forced to the user context
+			rs1 is forced to the user context
 
 		pa.add.xc	- funct3 == 000, funct7 == 10ccccc
 		pa.sub.xc	- funct3 == 000, funct7 == 11ccccc
-			  rs1 is forced to the context in insn[29:25].
+			rs1 is forced to the context in insn[29:25].
 
 		pa.add.ux	- funct3 == 010, funct7 == 0000000
 		pa.sub.ux	- funct3 == 010, funct7 == 0100000
-			  rd is forced to the user context.
+			rd is forced to the user context.
 
 		pa.add.cx	- funct3 == 010, funct7 == 10ccccc
 		pa.sub.cx	- funct3 == 010, funct7 == 11ccccc
-			  rd is forced to the context in insn[29:25].
+			rd is forced to the context in insn[29:25].
 
 		pa.add.su	- funct3 == 011, funct7 == 0000000
 		pa.sub.su	- funct3 == 011, funct7 == 0100000
 		pa.add.sc	- funct3 == 011, funct7 == 10ccccc
 		pa.sub.sc	- funct3 == 011, funct7 == 11ccccc
-			  rd is forced to user context (.su) or the
-			  context in insn[29:25] (.sc), and the CPU
-			  switches to that context before executing
-			  the next instruction. user_context, mepc or
-			  any of the other machine status registers
-			  are unaffected.
+		pa.add.sm	- funct3 == 011, funct7 == 1000000
+		pa.sub.sm	- funct3 == 011, funct7 == 1100000
 
-			  This is intended to be used to implement
-			  fast locking operations in an RTOS as it
-			  avoids having to dispatch an machine
-			  handler. The register written can be used
-			  as an argument without needing to use
-			  pa.add.xu to fetch it, or for other purposes.
+			rd is forced to user context (.su) or the
+			context in insn[29:25] (.sc), and
+			pa.sys_context is set to that context before
+			executing the next
+			instruction. pa.user_context, mepc or any of
+			the other machine status registers are
+			unaffected.
 
-			  If writing a register is not wanted, just
-			  set rd == x0.
+			This is intended to be used to implement
+			fast locking operations in an RTOS as it
+			avoids having to dispatch an machine
+			handler. The register written can be used
+			as an argument without needing to use
+			pa.add.xu to fetch it, or for other purposes.
 
-			  The assembler implements the suffix .sm as
-			  an alias for .sc with context 0
-			  (CTX_MACHINE).
+			If writing a register is not wanted, just
+			set rd == x0.
+
+			The .sm syntax is simply an assembly alias for
+			.sc with context 0 (CTX_MACHINE).
 
 	The total number of contexts is set with the parameter
 	CONTEXTS. This must include the machine context and at least
@@ -607,17 +608,18 @@ Register contexts:
 	costs of contexts.
 
 	User contexts range from CTX_MIN_USER to CONTEXTS-1.
-	Special contexts are:
+	Special contexts are assigned numbers increasing from 0 in
+	this order:
 
-		0	CTX_MACHINE	interrupt/exception handling
-		1	CTX_DEBUG	debug mode
-
+		CTX_MACHINE	interrupt/exception/reset entry	(always 0)
+		CTX_DEBUG	debug mode (WITH_debug & WITH_debug_context)
 
 	Thus, if CONTEXTS == 8, in the current implementation user
-	contexts range from 2 to 7 if WITH_debug is defined, otherwise
-	1 to 7.
+	contexts range from 2 to 7 if WITH_debug and
+	WITH_debug_context are set, otherwise 1 to 7.
 
-	After reset, pa.user_context contains CTX_MIN_USER.
+	After reset, pa.user_context contains the value in the
+	parameter CTX_INIT_USER, which defaults to CTX_MIN_USER.
 
 	The optional readonly ncontexts CSR (WITH_ncontexts) contains
 	CTX_MIN_USER in bits [7:0] and CONTEXTS-1 in bits [15:8],
@@ -638,9 +640,9 @@ Interrupts:
 	conditions and/or NMI.
 
 	Note: the CPU top level ports include IRQ 0. This is a
-	convenience for simulation and to avoid additional complexity
-	for the case of NUM_IRQS == 0. The inputs for IRQ 0 are all
-	ignored.
+	convenience for simulation and to make the RTL more readable.
+	IRQ port 0 might be used for NMI in the future; currently the
+	inputs for IRQ 0 are all unconditionally ignored.
 
 	The interrupt vector number is reflected directly in mcause
 	(with bit 31 set); the architectural definition of interrupt
@@ -652,11 +654,12 @@ Interrupts:
 	be left at 0, of course. If the parameter WITH_mstatus is
 	enabled, the standard mstatus CSR acts as a "window" into this
 	CSR, with bit 1 corresponding to the flag for the current user
-	context, and bit 3 to the currently active context (user or
-	system, as the system is currently running in.)
+	context, and bit 3 to the currently active context (as given
+	by pa.sys_context: normally user, machine, or debug; as the
+	system is currently running in.)
 
-	The mie and mip CSRs contain the currently pending and enabled
-	interrupts as a bitmask. This is at least partially nonstandard.
+	The mie and mip CSRs contain the currently enabled and pending
+	interrupts as a bitmask. This is at partly nonstandard.
 
 	Interrupts can be level- or edge-triggered. If edge-triggered,
 	they are cleared either on the interrupt begin accepted or by
@@ -682,39 +685,44 @@ Interrupts:
 	input tri0 [NUM_IRQS:0] irq_edge;	// IRQ edge triggered
 	input tri1 [NUM_IRQS:0] irq_intable;	// IRQ can generate interrupt
 	input tri1 [NUM_IRQS:0] irq_waitable;	// IRQ can wake up pa.wfi
+	output     [NUM_IRQS:0] irq_intack;	// IRQ ack strobes
 
-	output [IRQ_BITS-1:0]   intack;	// Interrupt acknowledgement if nonzero
+	The irq_intack signals are pulsed when either an interrupt is
+	selected for service or when a 1 is written to the
+	corresponding bit in mip.
 
 	irq_edge can be changed at runtime, although that will require
-	additional logic resources for any IRQs where this is not constant.
+	additional logic resources for any IRQs where this is not a
+	synthesis-time constant.
 
 	irq_intable and irq_waitable are provided to reduce
 	unnecessary logic if not all IRQs need to support being
 	enabled as interrupts alternatively pa.wfi wakeup triggers (see
-	below) and should be fed with constants in a real system;
+	below) and should be fed with constants for synthesis:
 	feeding them with variable parameters will increase the logic
 	burden over simply setting them to all 1. They are ports
 	rather than parameters for the benefit of simulation only.
 
 Reset condition:
 
-	pc			= RESET_PC (default 0x10)
-	mtvec			= MTVEC_RESET (default 0x80)
+	pc			= RESET_PC	(default 0x10)
+	mtvec			= MTVEC_RESET	(default 0x80)
 	pa.user_context		= CTX_MIN_USER
-	pa.sys_context		= 0 (machine context)
+	pa.sys_context		= CTX_MACHINE (0)
 	pa.cie			= 0
+	dcsr.debugging		= 0
 
 	Values are CPU parameters and their default values unless otherwise
 	stated.
 
-Debug support:
-	If WITH_debug is set:
+Debug support (WITH_debug):
 
 	The dpc CSR exists and behaves like mepc.
 	The dcsr CSR exists with the following partially nonstandard layout:
 
 		dcsr[31:28]	debugver	15 (nonstandard debug model)
-		dcsr[27:26]			0 (reserved)
+		dcsr[27]			0 (reserved)
+		dcsr[26]	debugging	set if in debug mode
 		dcsr[25:21]	context		interrupted pa.sys_context
 		dcsr[20:16]			0 (reserved)
 		dcsr[15]	ebreakm		redirect non-user traps
@@ -725,19 +733,40 @@ Debug support:
 		dcsr[2]		step		single step after dret
 		dcsr[1:0]	prv		3 (always machine privileged)
 
-	ebreakm is used if sys_context < CTX_MIN_USER, otherwise ebreaku
+	ebreakm is used if sys_context < CTX_MIN_USER, otherwise ebreaku.
 
-	Debug mode is entered at DEBUG_PC at CTX_DEBUG (currently
-	always 1). dpc and dcsr.context reflect the interrupted machine
-	while dcsr.cause contains what would have been the low 6 bits
-	of mcause.
+	On entry to debug mode:
+
+		dpc <- pc | <32-bit instruction>	# Like mepc
+		dcsr.context <- sys_context
+		dcsr.cause <- <value that would have gone into mcause>
+		pc <- DEBUG_PC
+		sys_context <- CTX_DEBUG
+		dcsr.debugging <- 1
+		LR/SC reservation <- 0
+
+	If WITH_debug_context is defined, CTX_DEBUG is a distinct
+	context (currently always 1), otherwise it is the same as
+	CTX_MACHINE.
+
+	DEBUG_PC defaults to 0x20.
+
+	When dret is executed:
+
+		pc <- dpc & ~1
+		sys_context <- dcsr.context
+		dcsr.debugging <- 0
+		if (dcsr.step):
+			Execute one instruction
+			Re-enter debug mode with dcsr.cause = MCAUSE_STEP
 
 	The haltreq port provides a level triggered interrupt into
-	debug mode. It is unmasked on reset, masked on debug mode
-	entry, and unmasked by dret. The debugger software must clear
-	the input if necessary. Debug entry clears any LR/SC reservation.
+	debug mode. It is masked when the dcsr.debugging is set; no
+	other flag masks it. The debugger software is responsible for
+	any necessary ack necessary by external logic.
 
-	Two new mcause values are defined:
+	Two new mcause values are defined; these are equivalent to the
+	RISC-V standard dcsr.cause values + 24.
 
 		27		MCAUSE_HALTREQ	haltreq input
 		28		MCAUSE_STEP	single step

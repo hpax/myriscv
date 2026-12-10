@@ -55,7 +55,8 @@ typedef struct packed {
 //
 typedef struct packed {
    logic [3:0] debugver;
-   logic [1:0] resv3;
+   logic       resv3;
+   logic       debugging;
    rcontext_t  mcontext;
    logic [1:0] resv2;
    logic       cetrig;
@@ -80,14 +81,15 @@ function automatic dcsr_t dcsr_val(input [31:0] wval, input enabled);
    dcsr_t v;
    v = 32'b0;
    if (enabled) begin
-      dcsr_t w	 = wval;
-      v.debugver = DCSR_DEBUGVER;
-      v.mcontext = w.mcontext;
-      v.ebreakm  = w.ebreakm;
-      v.ebreaku  = w.ebreaku;
-      v.cause    = w.cause;
-      v.step	 = w.step;
-      v.prv	 = 2'b11;
+      dcsr_t w	  = wval;
+      v.debugver  = DCSR_DEBUGVER;
+      v.debugging = w.debugging;
+      v.mcontext  = w.mcontext;
+      v.ebreakm   = w.ebreakm;
+      v.ebreaku   = w.ebreaku;
+      v.cause	  = w.cause;
+      v.step	  = w.step;
+      v.prv	  = 2'b11;
    end
    dcsr_val = v;
 endfunction

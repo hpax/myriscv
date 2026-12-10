@@ -18,11 +18,13 @@ module myriscv #(`CONFIG) (
 
    // irq_edge selects edge-triggered inputs. irq_intable and
    // irq_waitable can disable inputs at compile time.
+   // irq_intack is pulsed when an interrupt is taken or when a 1
+   // is written to the corresponding bit in mip.
    input tri0 [NUM_IRQS:0] irq,
    input tri0 [NUM_IRQS:0] irq_edge,
    input tri1 [NUM_IRQS:0] irq_intable,
    input tri1 [NUM_IRQS:0] irq_waitable,
-   output [IRQ_BITS-1:0]   irq_intack,
+   output     [NUM_IRQS:0] irq_intack,
    output reg		   buserr,
 
    // Debug halt request
@@ -435,7 +437,6 @@ module myriscv #(`CONFIG) (
    reg [NUM_IRQS:0] d_irqs;	// Pending IRQs
    reg [NUM_IRQS:0] d_irq_q;	// irq input delayed (for edge detect)
    reg [NUM_IRQS:0] d_irq_edge;	// edge detected interrupt latched
-
    wire [NUM_IRQS:0] d_irqs_clear;
 
    wire [NUM_IRQS:0] irq_mask = { {NUM_IRQS{1'b1}}, 1'b0 };
@@ -452,6 +453,8 @@ module myriscv #(`CONFIG) (
 		      ((d_irq_edge & ~d_irqs_clear) | (irq & ~d_irq_q));
 	d_irqs     <= ((~irq_edge & irq) | d_irq_edge) & irq_mask;
      end
+
+   assign irq_intack = d_irqs_clear & irq_mask;
 
    // Backend units (E, M, and W stages)
    decoded_insn_t e_op;
@@ -498,7 +501,6 @@ module myriscv #(`CONFIG) (
      .d_irqs_clear      (d_irqs_clear),
      .irq_intable	(irq_intable  & irq_mask),
      .irq_waitable	(irq_waitable & irq_mask),
-     .e_intack		(irq_intack),
      .d_haltreq		(haltreq),
 
      .e_valid_i		(e_valid_i),

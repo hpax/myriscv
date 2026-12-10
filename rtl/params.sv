@@ -38,10 +38,10 @@ parameter bit WITH_Ziccrse		   = 1'b1; // LR/SC guarantee forward progress
 parameter bit WITH_Zilx                    = 1'b1; // indexed loads
 parameter bit WITH_wfi			   = 1'b1; // Enhanced WFI instruction
 parameter bit WITH_mstatus		   = 1'b0; // mstatus CSR as a window into CIE
-parameter bit WITH_sys_context		   = 1'b1; // sys_context CSR
 parameter bit WITH_ncontexts		   = 1'b0; // ncontexts CSR
 parameter bit WITH_mscratch                = 1'b0; // mscratch CSR
 parameter bit WITH_debug		   = 1'b0; // debug mode
+parameter bit WITH_debug_context	   = 1'b1; // debug mode context
 
 parameter bit STRICT_UNDEFINED		   = 1'b0; // Strict opcode checking
 parameter bit TRAP_BADINSN		   = 1'b1;
@@ -70,8 +70,9 @@ parameter int	       IRQ_BITS		   = $clog2(NUM_IRQS+1);
 
 // Set this to 0 for non-vectored interrupts (interrupts and
 // exceptions all share a single vector.) Set to 2 for architectually
-// vectored interrupts (4 byte spacing.)
-parameter int	       IRQ_VECTOR_BITS	   = 2;
+// vectored interrupts (4 byte spacing); for any other value it is the
+// power-of-2 spacing between interrupt vectors when vectoring is enabled.
+parameter int	       IRQ_VECTOR_BITS	   = 0;
 
 // MTVEC initialization and writability. For convenience separate
 // parameters are made available for the reset values of the mode and
@@ -166,14 +167,14 @@ parameter bit          WITH_DMA_SNOOP      = 1'b0;
 parameter logic [31:0] INVALID_DATA	   = 32'h0000_0000;
 
 // Number of supported register contexts; min 2, max 32
-// In the future, more than one system context may be supported,
-// e.g. NMI and debug mode. That will increase CTX_MIN_USER,
-// and thus the number of available context.
+// This must contain at least one user context; it is not technically
+// required to be a power of 2.
 parameter int CONTEXTS			   = 8;
 parameter logic [4:0] CTX_MASK		   = (1'b1 << $clog2(CONTEXTS)) - 1'b1;
 parameter logic [4:0] CTX_MACHINE	   = 5'd0;
-parameter logic [4:0] CTX_DEBUG		   = CTX_MACHINE + WITH_debug;
-parameter logic [4:0] CTX_MIN_USER	   = CTX_DEBUG   + 1'b1;
+parameter logic [4:0] CTX_DEBUG		   = CTX_MACHINE + (WITH_debug & WITH_debug_context);
+parameter logic [4:0] CTX_MIN_USER	   = CTX_DEBUG + 1'b1;
+parameter logic [4:0] CTX_MAX_USER	   = CONTEXTS - 1'b1;
 parameter logic [4:0] CTX_X		   = 5'bx & CTX_MASK;
 
 // Reset value for the user_context register
