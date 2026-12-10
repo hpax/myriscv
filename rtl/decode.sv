@@ -15,7 +15,7 @@ module decode_comb #(`CONFIG)
    input	d_insn_16,	       // 16-bit instruction but not a fused pair!
    input [31:0]	d_pc,		       // PC of instruction
    input	mcontext_t d_mcontext, // Machine context of instruction
-   input retstack_t d_retstack,	       // Return stack ptr for rollbacks
+   input	retstack_t d_retstack, // Return stack ptr for rollbacks
 
    output	decoded_insn_t op,
    output	d_pred_t d_pred
@@ -43,35 +43,37 @@ module decode_comb #(`CONFIG)
      begin
 	logic can_pred;
 
-	op	     = 'bx;
-	op.i16	     = is_16;
-	op.mcontext  = d_mcontext;
-	op.retstack  = d_retstack;
+	op	      = 'bx;
+	op.i16	      = is_16;
+	op.mcontext   = d_mcontext;
+	op.mcontext.m &= CTX_MASK;
+	op.mcontext.u &= CTX_MASK;
+	op.retstack   = d_retstack;
 
-	op.undead    = 1'b1; // It is assumed to be a real instruction
-	op.itype     = INSN_ERR;
-	op.pc	     = d_pc & PC_MASK;
-	op.pc_valid  = 1'b1;
-	op.rd.r      = i[11:7];
-	op.rd.c      = op.mcontext.m;
-	op.rd_e      = 1'b0;
-	op.rd_m      = 1'b0;
-	op.rs1.r     = i[19:15];
-	op.rs1.c     = op.mcontext.m;
-	op.rs1_valid = 1'b0;
-	op.rs2.r     = i[24:20];
-	op.rs2.c     = op.mcontext.m;
-	op.rs2_valid = 1'b0;
-	op.imm	     = 'bx;
-	op.imm_pc    = 1'b0;	// Add PC to imm
-	op.lrsc      = 1'b0;
-	op.csrw      = 1'b0;
-	op.csrr      = 1'b0;
+	op.undead     = 1'b1; // It is assumed to be a real instruction
+	op.itype      = INSN_ERR;
+	op.pc	      = d_pc & PC_MASK;
+	op.pc_valid   = 1'b1;
+	op.rd.r       = i[11:7];
+	op.rd.c       = op.mcontext.m;
+	op.rd_e       = 1'b0;
+	op.rd_m       = 1'b0;
+	op.rs1.r      = i[19:15];
+	op.rs1.c      = op.mcontext.m;
+	op.rs1_valid  = 1'b0;
+	op.rs2.r      = i[24:20];
+	op.rs2.c      = op.mcontext.m;
+	op.rs2_valid  = 1'b0;
+	op.imm 	      = 'bx;
+	op.imm_pc     = 1'b0; // Add PC to imm
+	op.lrsc       = 1'b0;
+	op.csrw       = 1'b0;
+	op.csrr       = 1'b0;
 
-	op.funct7    = i[31:25];
-	op.funct3    = i[14:12];
+	op.funct7     = i[31:25];
+	op.funct3     = i[14:12];
 
-	can_pred     = 1'b0;
+	can_pred      = 1'b0;
 
 	unique case (i[6:0])
 	  LOAD: begin
@@ -198,7 +200,7 @@ module decode_comb #(`CONFIG)
 		  if (!STRICT_UNDEFINED || WITH_Xpaicbom || !s_imm)
 		     op.itype	  = INSN_CBO;
 		  op.imm	  = s_imm;
-		  op.rs1_valid = 1'b1;
+		  op.rs1_valid      = 1'b1;
 		  op.addr.rs1       = 1'b1;
 		  op.addr.rs1_shift = 2'b0;
 		  op.addr.rs2       = 1'b0;
@@ -264,9 +266,12 @@ module decode_comb #(`CONFIG)
 		      (!op.rs2.r[4:1] && !op.rs1.r && !op.rd.r))
 		    op.itype = INSN_ECALL;
 	       end
-	       10'b0011000_000:	begin		// MRET
+	       10'b0011000_000,			// MRET
+	       10'b0111101_000:	begin		// DRET
 		  if (!STRICT_UNDEFINED ||
-		      (!op.rs2.r == 5'b00010 && !op.rs1.r && !op.rd.r))
+		      (op.rs2.r[3:0] == 4'b0010 &&
+		       (op.rs2.r[4] & WITH_debug) == op.funct7[5] &&
+			  !op.rs1.r && !op.rd.r))
 		    op.itype = INSN_MRET;
 	       end
 	       10'b0001000_000: if (WITH_wfi) begin	// WFI
@@ -312,7 +317,8 @@ module decode_comb #(`CONFIG)
 
 	     altcontext   = op.mcontext.u;
 	     if (op.rs2_valid & i[31])
-	       altcontext = i[29:25] & CTX_MASK;
+	       altcontext = i[29:25];
+	     altcontext &= CTX_MASK;
 
 	     unique casez (op.funct3)
 	       3'b000: begin	// .xu, .xc
@@ -420,7 +426,8 @@ module decode_seq #(`CONFIG)
 	 // Multiply cache handling handling
 	 logic is_mull;
 	 is_mull = !op_i.funct3[1:0];
-	 if (FORWARD_MUL && mult.valid && mult.ctx == op_i.mcontext.m &&
+	 if (FORWARD_MUL && mult.valid &&
+	     (!(mult.ctx ^ op_i.mcontext.m) & CTX_MASK) &&
 	   (is_mull || op_i.funct3[1:0] == mult.hifunc) &&
            op_i.rs1.r == mult.rs1 && op_i.rs2.r == mult.rs2) begin
 	    // Can forward old multiply low result
@@ -448,7 +455,7 @@ module decode_seq #(`CONFIG)
 	   end else if (op_o.itype == INSN_MUL) begin
 	      if (op_o.rd.r != op_o.rs1.r && op_o.rd.r != op_o.rs2.r) begin
 		 mult.valid  <= 1'b1;
-		 mult.ctx    <= op_o.mcontext.m;
+		 mult.ctx    <= op_o.mcontext.m & CTX_MASK;
 		 mult.rs1    <= op_o.rs1.r;
 		 mult.rs2    <= op_o.rs2.r;
 		 mult.hifunc <= mulhifunc_c;

@@ -41,6 +41,7 @@ parameter bit WITH_mstatus		   = 1'b0; // mstatus CSR as a window into CIE
 parameter bit WITH_sys_context		   = 1'b1; // sys_context CSR
 parameter bit WITH_ncontexts		   = 1'b0; // ncontexts CSR
 parameter bit WITH_mscratch                = 1'b0; // mscratch CSR
+parameter bit WITH_debug		   = 1'b0; // debug mode
 
 parameter bit STRICT_UNDEFINED		   = 1'b0; // Strict opcode checking
 parameter bit TRAP_BADINSN		   = 1'b1;
@@ -84,14 +85,16 @@ parameter logic [31:0] MTVEC_WMASK	   = 32'h0;
 parameter logic [1:0]  MTVEC_MODE_RESET    = { 1'b0, IRQ_VECTOR_BITS && ~MTVEC_WMASK[0] };
 parameter logic [31:0] MTVEC_ADDR_RESET    = 32'h0000_0080;
 parameter logic [31:0] MTVEC_RESET         = MTVEC_ADDR_RESET | MTVEC_MODE_RESET;
+// Debug mode entry (if WITH_debug enabled)
+parameter logic [31:0] DEBUG_PC		   = 32'h0000_0020;
 
 // These can be set to any width from 0 (no counter) to 64 (full
 // architectural counter width.) If CTR_TIME_WIDTH is zero, the
 // ctr_time port becomes an input port. If CTR_CYCLE_WIDTH is zero,
 // ctr_cycle is set to equal ctr_time.
-parameter int	     CTR_TIME_WIDTH	   = 40;
+parameter int	     CTR_TIME_WIDTH	   = 64;
 parameter int	     CTR_CYCLE_WIDTH	   =  0;
-parameter int	     CTR_INSTRET_WIDTH	   = 40;
+parameter int	     CTR_INSTRET_WIDTH	   = 64;
 
 // Enable (report nonzero) in the misa CSR
 parameter bit             WITH_misa	   = 1'b0;
@@ -169,8 +172,12 @@ parameter logic [31:0] INVALID_DATA	   = 32'h0000_0000;
 parameter int CONTEXTS			   = 8;
 parameter logic [4:0] CTX_MASK		   = (1'b1 << $clog2(CONTEXTS)) - 1'b1;
 parameter logic [4:0] CTX_MACHINE	   = 5'd0;
-parameter logic [4:0] CTX_MIN_USER	   = 5'd1;
+parameter logic [4:0] CTX_DEBUG		   = CTX_MACHINE + WITH_debug;
+parameter logic [4:0] CTX_MIN_USER	   = CTX_DEBUG   + 1'b1;
 parameter logic [4:0] CTX_X		   = 5'bx & CTX_MASK;
+
+// Reset value for the user_context register
+parameter logic [4:0] CTX_INIT_USER	   = CTX_MIN_USER;
 
 // These are not currently implemented and must not be set
 parameter bit WITH_div			   = 1'b0; // Divide instructions

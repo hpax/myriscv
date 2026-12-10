@@ -535,9 +535,9 @@ Register contexts:
 	however, software can reserve register contexts for scratch if
 	needed.
 
-	The "pa.user_context" CSR contains the current user context; the
+	The pa.user_context CSR contains the current user context; the
 	operating system can set this to quickly switch
-	tasks. user_context is *not* changed when going to machine
+	tasks. pa.user_context is *not* changed when going to machine
 	context or when transferring to a specific context with the
 	.sc instructions (which are intended primarity for switching
 	to machine context.) The user context CSR is writable.
@@ -607,11 +607,15 @@ Register contexts:
 	costs of contexts.
 
 	User contexts range from CTX_MIN_USER to CONTEXTS-1.
-	Currently the only system context is machine context
-	(CTX_MACHINE == 0), but in the future it might be possible to
-	configure additional contexts like NMI and/or debug
-	contexts. Thus, if CONTEXTS == 8, in the current
-	implementation user contexts range from 1 to 7.
+	Special contexts are:
+
+		0	CTX_MACHINE	interrupt/exception handling
+		1	CTX_DEBUG	debug mode
+
+
+	Thus, if CONTEXTS == 8, in the current implementation user
+	contexts range from 2 to 7 if WITH_debug is defined, otherwise
+	1 to 7.
 
 	After reset, pa.user_context contains CTX_MIN_USER.
 
@@ -702,6 +706,41 @@ Reset condition:
 
 	Values are CPU parameters and their default values unless otherwise
 	stated.
+
+Debug support:
+	If WITH_debug is set:
+
+	The dpc CSR exists and behaves like mepc.
+	The dcsr CSR exists with the following partially nonstandard layout:
+
+		dcsr[31:28]	debugver	15 (nonstandard debug model)
+		dcsr[27:26]			0 (reserved)
+		dcsr[25:21]	context		interrupted pa.sys_context
+		dcsr[20:16]			0 (reserved)
+		dcsr[15]	ebreakm		redirect non-user traps
+		dcsr[14:13]			0 (reserved)
+		dcsr[12]	ebreaku		redirect user traps
+		dcsr[11:6]	cause		equivalent to mcause[5:0]
+		dcsr[5:3]			0 (reserved)
+		dcsr[2]		step		single step after dret
+		dcsr[1:0]	prv		3 (always machine privileged)
+
+	ebreakm is used if sys_context < CTX_MIN_USER, otherwise ebreaku
+
+	Debug mode is entered at PC_DEBUG at CTX_DEBUG (currently
+	always 1). dpc and dcsr.context reflect the interrupted machine
+	while dcsr.cause contains what would have been the low 6 bits
+	of mcause.
+
+	The haltreq port provides a level triggered interrupt into
+	debug mode. It is unmasked on reset, masked on debug mode
+	entry, and unmasked by dret. The debugger software must clear
+	the input if necessary.
+
+	Two new mcause values are defined:
+
+		27		MCAUSE_HALTREQ	haltreq input
+		28		MCAUSE_STEP	single step
 
 CSRs:
 

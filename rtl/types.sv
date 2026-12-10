@@ -48,6 +48,53 @@ typedef struct packed {
    rcontext_t u;		// Current user context (user_context csr)
 } mcontext_t;
 
+//
+// dcsr register format, not all bits/fields are supported!
+// This is a modified version of the standard dcsr layout, modified
+// to fit the mcontext and larger cause fields.
+//
+typedef struct packed {
+   logic [3:0] debugver;
+   logic [1:0] resv3;
+   rcontext_t  mcontext;
+   logic       cetrig;
+   logic       pelp;
+   logic       ebreakvu;
+   logic       ebreakm;
+   logic       resv1;
+   logic       ebreaks;
+   logic       ebreaku;
+   logic [5:0] cause;		// Same encoding as MCAUSE
+   logic       v;
+   logic       mprven;
+   logic       nmip;
+   logic       step;
+   logic [1:0] prv;
+} dcsr_t;
+
+const logic [3:0] DCSR_DEBUGVER = 4'd15; // Nonstandard
+
+// Filtered value on dcsr_t
+function automatic dcsr_t dcsr_val(input [31:0] wval, input enabled);
+   dcsr_t v;
+   v = 32'b0;
+   if (enabled) begin
+      dcsr_t w	 = wval;
+      v.debugver = DCSR_DEBUGVER;
+      v.mcontext = w.mcontext;
+      v.ebreakm  = w.ebreakm;
+      v.ebreaku  = w.ebreaku;
+      v.cause    = w.cause;
+      v.step	 = w.step;
+      v.prv	 = 2'b11;
+   end
+   dcsr_val = v;
+endfunction
+
+function automatic dcsr_t dcsr_reset(input enabled);
+   dcsr_reset = dcsr_val(32'b0, enabled);
+endfunction
+
 // Return stack position type
 typedef logic [`RET_STACK_MAX_LG2-1:0] retstack_t;
 

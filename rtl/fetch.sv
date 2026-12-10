@@ -491,7 +491,7 @@ module fetch #(`CONFIG)
 	  d_valid_i    <= 1'b0;
 	  d_insn       <= INVALID_INSN;
 	  d_mcontext.m <= CTX_MACHINE;
-	  d_mcontext.u <= CTX_MIN_USER;
+	  d_mcontext.u <= CTX_INIT_USER;
 	  pref_valid   <= 1'b0;
 	  pref_16      <= 16'bx;
 	  ibus_valid_q <= 1'b0; // Data not ready yet
@@ -500,15 +500,17 @@ module fetch #(`CONFIG)
        begin
 	  if (restart)
 	    begin
-	       d_pc		<= restart_pc & PC_MASK;
-	       f2_pc		<= restart_pc & PC_MASK;
-	       ibus_a_q		<= restart_pc & PC_MASK;
-	       d_valid_i	<= 1'b0;
-	       d_insn		<= INVALID_INSN;
-	       d_mcontext       <= restart_mcontext;
-	       pref_valid	<= 1'b0;
-	       pref_16		<= 16'bx;
-	       ibus_valid_q	<= 1'b0; // Discard incoming data
+	       d_pc	    <= restart_pc & PC_MASK;
+	       f2_pc	    <= restart_pc & PC_MASK;
+	       ibus_a_q     <= restart_pc & PC_MASK;
+	       d_valid_i    <= 1'b0;
+	       d_insn	    <= INVALID_INSN;
+	       d_mcontext   <= restart_mcontext;
+	       d_mcontext.m &= CTX_MASK;
+	       d_mcontext.u &= CTX_MASK;
+	       pref_valid   <= 1'b0;
+	       pref_16	    <= 16'bx;
+	       ibus_valid_q <= 1'b0; // Discard incoming data
 	    end
 	  else
 	    begin

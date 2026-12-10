@@ -3,34 +3,37 @@
 `include "myriscv.vh"
 
 module myriscv #(`CONFIG) (
-   input		     rst_n,
-   input		     clk,
-   input		     clken,
+   input		   rst_n,
+   input		   clk,
+   input		   clken,
 
-   inout tri0 [63:0]	     ctr_time,
-   output [63:0]	     ctr_cycle,
-   output [63:0]	     ctr_instret,
+   inout tri0 [63:0]	   ctr_time,
+   output [63:0]	   ctr_cycle,
+   output [63:0]	   ctr_instret,
 
-   bus_if.memory_initiator    mem,
-   bus_if.initiator	     io,
+   bus_if.memory_initiator mem,
+   bus_if.initiator	   io,
 
-   bus_if.probe_target        dma,
+   bus_if.probe_target	   dma,
 
    // irq_edge selects edge-triggered inputs. irq_intable and
    // irq_waitable can disable inputs at compile time.
-   input tri0 [NUM_IRQS:0]    irq,
-   input tri0 [NUM_IRQS:0]    irq_edge,
-   input tri1 [NUM_IRQS:0]    irq_intable,
-   input tri1 [NUM_IRQS:0]    irq_waitable,
-   output [IRQ_BITS-1:0]      irq_intack,
-   output reg		     buserr,
+   input tri0 [NUM_IRQS:0] irq,
+   input tri0 [NUM_IRQS:0] irq_edge,
+   input tri1 [NUM_IRQS:0] irq_intable,
+   input tri1 [NUM_IRQS:0] irq_waitable,
+   output [IRQ_BITS-1:0]   irq_intack,
+   output reg		   buserr,
 
-   input tri0		     rng_data,
-   input tri1		     rng_stb,
-   input tri0		     rng_incr,
-   input tri1		     rng_bist,
-   input tri0		     rng_dead,
-   output		     rng_full
+   // Debug halt request
+   input tri0		   haltreq,
+
+   input tri0		   rng_data,
+   input tri1		   rng_stb,
+   input tri0		   rng_incr,
+   input tri1		   rng_bist,
+   input tri0		   rng_dead,
+   output		   rng_full
    );
 
    bus_if ibus();
@@ -496,6 +499,7 @@ module myriscv #(`CONFIG) (
      .irq_intable	(irq_intable  & irq_mask),
      .irq_waitable	(irq_waitable & irq_mask),
      .e_intack		(irq_intack),
+     .d_haltreq		(haltreq),
 
      .e_valid_i		(e_valid_i),
      .e_stall		(e_stall),
