@@ -17,11 +17,13 @@ RTL_SRCS := $(addprefix $(RTL_DIR)/, \
 	riscv.sv types.sv functions.sv busif.sv counter.sv tcm.sv shifter.sv rv32c.sv \
 	regfile.sv pipeline.sv myriscv.sv mult.sv ldst.sv fetch.sv \
 	backend.sv decode.sv alu.sv rng.sv icache.sv dcache.sv)
-BENCH_SRCS := test.sv extmem.sv busif_test.sv dcache_dma_test.sv
+BENCH_SRCS := test.sv extmem.sv busif_test.sv dcache_dma_test.sv \
+	sh_rot_test.sv counter_test.sv
 WORK      := work
 STAMP     := $(WORK)/.build-stamp
 
-.PHONY: all run check-busif check-dcache-dma check-debug clean FORCE
+.PHONY: all run check-busif check-dcache-dma check-debug check-sh-rot \
+	check-counter clean FORCE
 
 all: $(STAMP)
 
@@ -61,6 +63,14 @@ check-busif: $(STAMP)
 
 check-dcache-dma: $(STAMP)
 	$(VSIM) -c -onfinish exit -L work dcache_dma_test \
+		-do busif_test.tcl
+
+check-sh-rot: $(STAMP)
+	$(VSIM) -c -onfinish exit -L work sh_rot_test \
+		-do busif_test.tcl
+
+check-counter: $(STAMP)
+	$(VSIM) -c -onfinish exit -L work counter_test \
 		-do busif_test.tcl
 
 check-debug: $(STAMP)
