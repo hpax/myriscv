@@ -91,16 +91,17 @@ check-backend-irq: $(STAMP)
 
 check-control: $(STAMP)
 	@for test in contexts interrupt memory; do \
-	  no_mem=1; lookup=0; forward=0; \
+	  no_mem=1; lookup=0; forward=0; ack=0; \
 	  if test "$$test" = memory; then no_mem=0; lookup=1; fi; \
 	  if test "$$test" = contexts; then forward=1; fi; \
+	  if test "$$test" = interrupt; then ack=1; fi; \
 	  $(VSIM) -t 1ps -c -onfinish stop -voptargs=+acc \
 	    -L altera_ver -L lpm_ver -L sgate_ver -L altera_mf_ver \
 	    -L altera_lnsim_ver -L cycloneive_ver -L work test \
 	    -G/test/cpu/WITH_misa=1 \
 	    +tcm_init=$(TEST_DIR)/$$test/$$test.tcm.hex \
 	    +mem_init=$(TEST_DIR)/$$test/$$test.mem.hex \
-	    -do "set check_no_mem $$no_mem; set check_misa 1; set check_lookup $$lookup; set check_forward $$forward; do control.tcl" \
+	    -do "set check_no_mem $$no_mem; set check_misa 1; set check_lookup $$lookup; set check_forward $$forward; set check_ack $$ack; do control.tcl" \
 	    || exit $$?; \
 	done
 	@for option in dcache_size_bits TRAP_BADALU EARLY_BYPASS_MUX ALU_EARLY_DECODE; do \

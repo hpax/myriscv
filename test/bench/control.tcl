@@ -7,6 +7,11 @@ set paused_cache 0
 set paused_forward 0
 set forward_rs1 0
 set forward_rs2 0
+set ack_index 0
+set expected_acks {00000002 00000008 00000010 00000008 80000018}
+if {![info exists check_ack]} {
+    set check_ack 0
+}
 if {![info exists check_forward]} {
     set check_forward 0
 }
@@ -21,6 +26,10 @@ if {$check_misa} {
     }
 }
 onbreak {
+    if {$check_ack && $ack_index != [llength $expected_acks]} {
+        puts "ERROR: saw $ack_index of [llength $expected_acks] IRQ acknowledgements"
+        quit -code 1
+    }
     if {[examine -radix hex /test/io/wdata] eq "53534150" && $paused &&
         (!$check_lookup || ($saw_lookup && $paused_cache)) &&
         (!$check_forward || ($paused_forward && $forward_rs1 && $forward_rs2))} {
@@ -31,6 +40,17 @@ onbreak {
 }
 for {set i 0} {$i < $max_cycles} {incr i} {
     run 1ns
+    if {$check_ack} {
+        set ack [examine -radix hex /test/intack]
+        if {$ack ne "00000000"} {
+            if {$ack_index >= [llength $expected_acks] ||
+                $ack ne [lindex $expected_acks $ack_index]} {
+                puts "ERROR: unexpected IRQ acknowledgement $ack at index $ack_index"
+                quit -code 1
+            }
+            incr ack_index
+        }
+    }
     if {$check_no_mem && [examine -radix binary /test/mem/valid] == 1} {
         puts "ERROR: non-RAM program issued an external-memory request"
         quit -code 1

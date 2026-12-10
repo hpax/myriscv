@@ -18,7 +18,7 @@ module backend_irq_test;
       .rst_n (rst_n), .clk (clk), .clken (clken),
       .d_op ('0), .f_valid_o (1'b0), .f_rs1 ('0), .f_rs2 ('0),
       .d_irqs (pending), .d_haltreq (1'b0), .irq_intable (32'hfffffffe),
-      .irq_waitable (waitable), .d_irqs_clear (), .e_intack (),
+      .irq_waitable (waitable), .d_irqs_clear (),
       .e_valid_i (1'b1), .e_stall (1'b0), .e_op (wait_op),
       .e_valid_o (), .m_kill (), .m_restartpc (),
       .m_restart_mcontext (), .m_restart_retstack (), .e_busy (),
@@ -28,7 +28,7 @@ module backend_irq_test;
       .dcache_lookup_a (), .dcache_lookup_valid (), .dcache_lookup_hold (),
       .dcache_lookup_cbo (), .dcache_lookup_wrq (),
       .m_valid_i (1'b0), .m_stall (1'b0), .m_op ('0),
-      .m_valid_o (), .m_busy (),
+      .m_valid_o (), .m_busy (), .m_retired (),
       .ctr_time (64'b0), .ctr_cycle (64'b0), .ctr_instret (64'b0),
       .rng ('0), .rng_full (), .e_dout (), .m_din (), .dbus (dbus)
    );

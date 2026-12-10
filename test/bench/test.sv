@@ -10,7 +10,6 @@ module test #(
    parameter bit TRACE_PC = 1'b0
    );
 
-   localparam int IRQ_BITS = $clog2(NUM_IRQS+1);
    localparam int ram_size_bits = 25;
 
    logic	rst_n;
@@ -39,7 +38,7 @@ module test #(
    logic [NUM_IRQS:1]	irq_edge;
    logic		haltreq = 1'b0;
    logic [15:0]		haltreq_timer = '0;
-   wire [IRQ_BITS-1:0]	intack;
+   wire [NUM_IRQS:0]	intack;
    logic [15:0] irq_pend_timer [1:NUM_IRQS];
    logic [15:0]	irq_clr_timer  [1:NUM_IRQS];
 

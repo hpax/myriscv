@@ -157,6 +157,11 @@ __start:
 	and	t0, t0, a0
 	beqz	t0, .Lfail
 
+	/* A mip write acknowledges every selected bit, including IRQ 31. */
+	li	t0, IRQ_BIT(31) | IRQ_BIT(3) | IRQ_BIT(4)
+	csrw	mip, t0
+	csrw	mip, zero
+
 	finish TEST_PASS
 
 .Lfail:
