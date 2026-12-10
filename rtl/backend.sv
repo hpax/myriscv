@@ -457,6 +457,7 @@ module backend #(`CONFIG)
    //
    logic [31:0]	e_csr_rval;
    logic [31:0]	e_csr_wval;
+   logic	e_debugging;	// In debug mode (the real dcsr.debugging)
 
    wire	 [11:0]	ncsr = e_op.imm[11:0];
 
@@ -477,6 +478,7 @@ module backend #(`CONFIG)
 	   dcsr_t dcsr_readback;
 	   dcsr_readback = dcsr_val(dcsr, WITH_debug);
 	   dcsr_readback.debugging = e_debugging; // An E-stage register
+	   e_csr_rval = dcsr_readback;
 	end
 	CSR_MCAUSE:
 	  e_csr_rval  = mcause;
@@ -626,7 +628,6 @@ module backend #(`CONFIG)
    logic	e_fencei;
 
    // Debug feature state
-   logic	e_debugging;	// In debug mode (the real dcsr.debugging)
    logic	e_step;		// Stop after the very next instruction
    logic	e_haltreq;	// haltreq latch
 
@@ -889,7 +890,8 @@ module backend #(`CONFIG)
 	else if (e_dret)
 	  e_debugging	<= 1'b0;
 	else if (csrw_dcsr) begin
-	   dcsr_t dcsr_wval = dcsr_val(csrw_dcsr, WITH_debug);
+	   dcsr_t dcsr_wval;
+	   dcsr_wval = dcsr_val(e_csr_wval, WITH_debug);
 	   e_debugging   <= dcsr_wval.debugging;
 	end
 

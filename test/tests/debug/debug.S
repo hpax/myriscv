@@ -5,6 +5,7 @@
 #define DPC		0x7b1
 #define DCSR_EBREAKM	0x8000
 #define DCSR_EBREAKU	0x1000
+#define DCSR_DEBUGGING	0x04000000
 #define DCSR_STEP	4
 #define HALTREQ		-12
 
@@ -33,9 +34,13 @@ __start:
 	li t0, -1
 	csrw DCSR, t0
 	csrr t0, DCSR
-	li t1, 0xf3e09fc7
+	li t1, 0xf7e09fc7
 	bne t0, t1, .Lfail
 	csrw DCSR, zero
+	csrr t0, DCSR
+	li t1, DCSR_DEBUGGING
+	and t0, t0, t1
+	bnez t0, .Lfail
 	/* Interrupts enabled without a pending IRQ must not trap. */
 	csrw pa.cie, 1
 	nop
@@ -52,6 +57,10 @@ __start:
 	.option pop
 	j .Lfail
 .Lmachine_after:
+	csrr t0, DCSR
+	li t1, DCSR_DEBUGGING
+	and t0, t0, t1
+	bnez t0, .Lfail
 	la t0, .Luser
 	csrw mepc, t0
 	li t0, 8
@@ -171,6 +180,9 @@ __start:
 	la t0, phase
 	lw t0, 0(t0)
 	csrr t1, DCSR
+	li t4, DCSR_DEBUGGING
+	and t4, t4, t1
+	beqz t4, .Lfail
 	srli t2, t1, 21
 	andi t2, t2, 31
 	srli t3, t1, 6
