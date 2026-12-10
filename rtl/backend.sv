@@ -270,7 +270,7 @@ module backend #(`CONFIG)
 	  if (~rst_n) begin
 	     e_src1 <= 32'bx;
 	     e_src2 <= 32'bx;
-	  end else if (!d_src_hold) begin
+	  end else if (clken && !d_src_hold) begin
 	     e_src1 <= d_src1;
 	     e_src2 <= d_src2;
 	  end
@@ -641,7 +641,7 @@ module backend #(`CONFIG)
    always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	e_pc <= RESET_PC & PC_MASK;
-     end else if (e_kill | (e_accept & ~e_stall)) begin
+     end else if (clken && (e_kill | (e_accept & ~e_stall))) begin
 	// If e_kill is set, then the pipeline is being unconditionally
 	// killed. Otherwise, advance the PC when we can accept an
 	// instruction and we are not told to stall execution.
