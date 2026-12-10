@@ -17,10 +17,31 @@ __start:
 	lw a2,0(a0)
 	assert_eq a2,0x11223344
 
-#if MYRISCV_WITH_Zalrsc
+#if WITH_Zalrsc
+	/* A failed SC must not write memory. */
+	li a1,0xdeadbeef
+	sc.w a2,a1,(a0)
+	assert_eq a2,1
+	lw a2,0(a0)
+	assert_eq a2,0x11223344
+
 	lr.w a2,(a0)
 	assert_eq a2,0x11223344
 	li a1,0x55667788
+	sc.w a2,a1,(a0)
+	assert_eq a2,0
+	lw a2,0(a0)
+	assert_eq a2,0x55667788
+	/* The reservation is consumed even after a successful SC. */
+	sc.w a2,zero,(a0)
+	assert_eq a2,1
+	lw a2,0(a0)
+	assert_eq a2,0x55667788
+
+	/* A waiting older load must not consume the SC reservation early. */
+	li a3,0x80000064
+	lr.w a2,(a0)
+	lw a4,0(a3)
 	sc.w a2,a1,(a0)
 	assert_eq a2,0
 	lw a2,0(a0)
@@ -29,6 +50,7 @@ __start:
 #endif
 	/* Sequential misaligned stores should preserve every byte. */
 	li a1,0x11223344
+	sw a1,0(a0)
 	li a2,0x55667788
 	sw a1,1(a0)
 	sw a2,5(a0)

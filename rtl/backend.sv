@@ -1066,7 +1066,8 @@ module backend #(`CONFIG)
    cbo_t       ldst_cbo;
 
    always_comb begin
-      ldst_valid = e_accept & insn_mem(e_op.itype);
+      ldst_valid = e_accept & insn_mem(e_op.itype) &
+		   !(e_op.lrsc && e_op.itype == INSN_ST && !lrsc_resv);
       ldst_cbo   = CBO_NONE;
 
       if (ldst_valid && e_op.itype == INSN_CBO) begin
@@ -1142,10 +1143,10 @@ module backend #(`CONFIG)
 	      lrsc_hold_q   <= 1'b0;
 	   end else if (clken) begin
 	      lrsc_hold_q <= WITH_Ziccrse & lrsc_hold_q & ~lrsc_clear_hold;
-	      if (is_sc | m_xcpt | m_dentry) begin
+	      if ((is_sc & ~e_stall) | m_xcpt | m_dentry) begin
 		 lrsc_resv   <= 1'b0;
 		 lrsc_hold_q <= 1'b0;
-	      end else if (is_lr) begin
+	      end else if (is_lr & ~e_stall) begin
 		 lrsc_resv   <= 1'b1;
 		 lrsc_hold_q <= WITH_Ziccrse;
 	      end
