@@ -94,34 +94,16 @@ module backend #(`CONFIG)
 
    // Canonical MISA value, regardless if it is exposed as CSR or not
    localparam [31:0] MISA = {
-	       WITH_Zalrsc & WITH_Zaamo,	// A
-	       WITH_Zba & WITH_Zbb & WITH_Zbs,	// B
-	       WITH_RVC,			// C
-	       1'b0,				// D
-	       1'b0,				// E
-	       1'b0,				// F
-	       1'b0,				// G
-	       1'b0,				// H
-	       1'b1,				// I
-	       1'b0,				// J
-	       1'b0,				// K
-	       1'b0,				// L
-	       WITH_Zmmul & WITH_div,		// M
-	       1'b0,				// N
-	       1'b0,				// O
-	       1'b0,				// P
-	       1'b0,				// Q
-	       1'b0,				// R
-	       1'b0,				// S
-	       1'b0,				// T
-	       1'b0,				// U
-	       1'b0,				// V
-	       1'b0,				// W
-	       1'b0,				// X
-	       1'b0,				// Y
-	       1'b0,				// Z
+	       2'b01,				// RISCV-32
 	       4'b0,				// Padding
-	       2'b01				// RISCV-32
+	       13'b0,				// Z through N
+	       WITH_Zmmul & WITH_div,		// M
+	       3'b0,				// L through J
+	       1'b1,				// I
+	       5'b0,				// H through D
+	       WITH_RVC,			// C
+	       WITH_Zba & WITH_Zbb & WITH_Zbs,	// B
+	       WITH_Zalrsc & WITH_Zaamo		// A
    };
 
    //
