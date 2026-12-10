@@ -41,7 +41,7 @@ module benchmark #(`CONFIG)
 	    input	  io_ready,
 	    input [31:0]  io_rdata,
 	    input [NUM_IRQS:1]  irq_in,
-	    output [$clog2(NUM_IRQS+1)-1:0]  irq_intack,
+	    output [NUM_IRQS:0] irq_intack,
 
 	    output [ram_size_bits-1:0] mem_addr,
 	    output [31:0] mem_wdata,
@@ -108,9 +108,9 @@ module benchmark #(`CONFIG)
 	     .dma		(dma),
 
      .irq		({irq, 1'b0}),
-     .irq_intable	({{31{1'b1}}, 1'b0}),
-     .irq_waitable	({{31{1'b1}}, 1'b0}),
-     .irq_edge		(32'b0),
+     .irq_intable	({{NUM_IRQS{1'b1}}, 1'b0}),
+     .irq_waitable	({{NUM_IRQS{1'b1}}, 1'b0}),
+     .irq_edge		({(NUM_IRQS+1){1'b0}}),
      .irq_intack	(irq_intack),
      .buserr		( )
      );
