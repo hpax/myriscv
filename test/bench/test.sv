@@ -52,7 +52,7 @@ module test #(
    initial begin
       irq      = 'b0;
       irq_edge = 'b0;
-      for (int i = 1; i < NUM_IRQS; i++) begin
+      for (int i = 1; i <= NUM_IRQS; i++) begin
 	 irq_pend_timer[i] = 'b0;
 	 irq_clr_timer[i]  = 'b0;
       end
@@ -243,7 +243,7 @@ module test #(
 	end
 
 	// IRQ assertion and deassertion
-	for (int i = 1; i < NUM_IRQS; i++) begin
+	for (int i = 1; i <= NUM_IRQS; i++) begin
 	   if (irq_pend_timer[i]) begin
 	      automatic logic [15:0] new_timer = irq_pend_timer[i] - 1'b1;
 	      irq_pend_timer[i] <= new_timer;

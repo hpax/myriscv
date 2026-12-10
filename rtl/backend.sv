@@ -888,7 +888,7 @@ module backend #(`CONFIG)
    //
    // Interrupt recognition
    //
-   logic [NUM_IRQS-1:0]	irq_wakeup; // WFI wakeup mask
+   logic [NUM_IRQS:0]	irq_wakeup; // WFI wakeup mask
 
    // Note that e_irq_vector must be zero if !e_irq
    always_ff @(negedge rst_n or posedge clk)
@@ -968,7 +968,7 @@ module backend #(`CONFIG)
 	 e_intack     = e_irq_vector;
 	 d_irqs_clear = 1'b1 << e_irq_vector;
       end else if (csrw_mip) begin
-	 d_irqs_clear = e_csr_wval[NUM_IRQS:1]; // Write 1 to clear
+	 d_irqs_clear = e_csr_wval[NUM_IRQS:0]; // Write 1 to clear
       end
    end
 

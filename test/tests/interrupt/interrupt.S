@@ -122,6 +122,41 @@ __start:
 	andi	t0, t0, IRQ_BIT(IRQ_EDGE)
 	bnez	t0, .Lfail
 
+	/* Writing mip must clear exactly the selected edge, not its neighbor. */
+	csrw	mie, zero
+	li	t0, IRQ_EDGE_MASK
+	li	t1, IRQ_BIT(3) | IRQ_BIT(4)
+	sw	t1, 0(t0)
+	li	t1, (128 << 16) | 32
+	li	t0, IRQ_TIMER(3)
+	sw	t1, 0(t0)
+	li	t0, IRQ_TIMER(4)
+	sw	t1, 0(t0)
+	delay	256
+	li	t0, IRQ_BIT(4)
+	csrw	mip, t0
+	delay	16
+	csrr	t0, mip
+	andi	t0, t0, IRQ_BIT(3) | IRQ_BIT(4)
+	li	t1, IRQ_BIT(3)
+	bne	t0, t1, .Lfail
+	csrw	mip, t1
+	delay	16
+	csrr	t0, mip
+	andi	t0, t0, IRQ_BIT(3) | IRQ_BIT(4)
+	bnez	t0, .Lfail
+
+	/* The highest-numbered event must wake WFI even when not an IRQ. */
+	li	t0, IRQ_EDGE_MASK
+	sw	zero, 0(t0)
+	li	t0, IRQ_TIMER(31)
+	li	t1, (128 << 16) | 32
+	sw	t1, 0(t0)
+	pa.wfi	a0, zero
+	li	t0, IRQ_BIT(31)
+	and	t0, t0, a0
+	beqz	t0, .Lfail
+
 	finish TEST_PASS
 
 .Lfail:
