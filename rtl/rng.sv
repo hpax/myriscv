@@ -85,7 +85,7 @@ module rng_zkr #(`CONFIG)
    localparam logic [1:0] RNG_ES16 = 2'b10;
    localparam logic [1:0] RNG_DEAD = 2'b11;
 
-   wire [Zkr_bits:0]	  acc_poly = primitive_polynomial(Zkr_bits+1);
+   wire [Zkr_bits:0]	  acc_poly = primitive_polynomial(Zkr_bits);
 
    reg [Zkr_bits-1:0]	  acc    = 'b0;		// Randomness accumulator
    reg [4:0]		  ectr   = Zkr_bits;	// Entropy needed counter
