@@ -26,8 +26,8 @@
 
 // Primitive polynomials of degrees 0-32.
 // These aren't necessarily the only possible ones, nor are they the "simplest"
-// (fewest XORs). The bits are set to the bit number matches the coefficient degree,
-// e.g. 101001 = x^5+x^3+1.
+// (fewest XORs). The bits are set to the bit number matches the coefficient
+// degree, e.g. 101001 = x^5+x^3+1.
 function automatic logic [32:0] primitive_polynomial(input degree);
    logic [32:0] poly;
    unique case (degree)
@@ -63,7 +63,7 @@ function automatic logic [32:0] primitive_polynomial(input degree);
      29: poly = 30'b100000000001000100000001001101;
      30: poly = 31'b1000001000100010110100010000111;
      31: poly = 32'b10000000000100001000000000111001;
-     32: poly = 33'b1100000000100000110100010111101001;
+     32: poly = 33'b100000000011101101011010101010011;
      default: poly = 33'bx;
    endcase
    primitive_polynomial = poly;
