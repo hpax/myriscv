@@ -95,7 +95,7 @@ module rng_zkr #(`CONFIG)
 
    assign rng_full = !WITH_Zkr | !ectr;
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	ectr	   <= 5'd0;
 	status	   <= RNG_WAIT;
@@ -122,7 +122,7 @@ module rng_zkr #(`CONFIG)
 	  status <= RNG_WAIT;
      end
 
-   always @(*) begin
+   always_comb begin
       rdata = 32'b0;
 
       if (WITH_Zkr) begin

@@ -59,7 +59,7 @@ module tcm #(`CONFIG)
 
    // XXX: clken on the reads breaks something; figure that out
    // later...
-   always @(posedge clk) begin
+   always_ff @(posedge clk) begin
       ibus.rdata <= mem[ia];
       dbus.rdata <= mem[da];
 
@@ -69,9 +69,9 @@ module tcm #(`CONFIG)
 	 if (dbus.wbe[2]) mem[da][2] <= dbus.wdata[23:16];
 	 if (dbus.wbe[3]) mem[da][3] <= dbus.wdata[31:24];
       end
-   end // always @ (posedge clk)
+   end
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	ibus.ready <= 1'b0;
 	dbus.ready <= 1'b0;
@@ -95,7 +95,7 @@ module tcm #(`CONFIG)
     bus_if.target      dbus
     );
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	ibus.ready <= 1'b0;
 	dbus.ready <= 1'b0;

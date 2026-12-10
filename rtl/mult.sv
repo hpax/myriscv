@@ -120,7 +120,7 @@ module mult
 
    reg		ssign1_q;
    reg		ssign2_q;
-   always @(posedge clk)
+   always_ff @(posedge clk)
      if (clken) begin
 	ssign1_q <= ssign1;
 	ssign2_q <= ssign2;
@@ -192,7 +192,7 @@ module mult
 
    logic [63:0]		 q;
 
-   always @(*) begin
+   always_comb begin
       q[17:0]  = ll[17:0];
       q[63:18] = $signed(lhhl) + $signed({ hh, ll[35:18] });
    end

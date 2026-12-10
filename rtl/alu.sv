@@ -19,7 +19,7 @@ module alu_decode #(`CONFIG)
     output aluctl_t ctl
     );
 
-   always @(*)
+   always_comb
      begin
 	logic [6:0] funct7;
 	logic [6:0] funca7;
@@ -258,7 +258,7 @@ module alu_decode #(`CONFIG)
 	     // Not an ALU instruction
 	  end
 	endcase
-     end // always @ (*)
+     end
 endmodule // alu_decode
 
 //
@@ -274,7 +274,7 @@ module adder (
 	      output reg   ucout, // Unsigned (true) carry
 	      output reg   scout  // Signed carry (for signed comparison)
 	      );
-   always @(*)
+   always_comb
      begin
 	logic [31:0]      s1;
 	logic [31:0]	  s2;
@@ -300,7 +300,7 @@ module bitwise (
 		input [1:0]   op,
 		output reg [31:0] q
 		);
-   always @(*)
+   always_comb
      begin
 	unique case (op)
 	  ALU_XOR[1:0]: q   = src1 ^ src2;		// 2'b00
@@ -541,14 +541,14 @@ module comparator
    logic [chains-1:0]	      ltc;
    logic [chains-1:0]	      eqc;
 
-   always @(*) begin
+   always_comb begin
       for (int i = 0; i < chains; i++) begin
 	 ltc[i] = ac[i] < bc[i];
 	 eqc[i] = ac[i] == bc[i];
       end
    end
 
-   always @(*) begin
+   always_comb begin
       lt	= 1'b0;
       eq	= 1'b1;
 
@@ -688,7 +688,7 @@ module alu #(`CONFIG)
 
    comparator comp (.a(sx1), .b(sx2), .lt(cmp_ltx), .eq(cmp_eq));
 
-   always @(*) begin
+   always_comb begin
       logic cmpcond;
 
       cmpcond = 1'bx;
@@ -767,7 +767,7 @@ module alu #(`CONFIG)
      );
 
    // bitcnt output
-   always @(*)
+   always_comb
      if (!BITCNT_SEPARATE) begin
 	bitcnt_out = bitcnt_out_unified;
      end else begin
@@ -814,7 +814,7 @@ module alu #(`CONFIG)
    //
    // Output MUX
    //
-   always @(*)
+   always_comb
      begin
 	dst = 'bx;
 	unique case (ctl.unit)

@@ -78,14 +78,10 @@ module dcache_ram
      ram.width_byteena_b                   = 1,
      ram.wrcontrol_wraddress_reg_b         = "CLOCK0";
 `else
-   logic [width-1:0] mem[0:(1 << address_bits)-1];
+   logic [width-1:0] mem[0:(1 << address_bits)-1] = '{default:'0};
    logic [width-1:0] rdata_q;
 
-   initial
-     for (int i = 0; i < (1 << address_bits); i++)
-       mem[i] = '0;
-
-   always @(posedge clk) begin
+   always_ff @(posedge clk) begin
       rdata_q <= mem[raddr];
       if (wren)
         for (int i = 0; i < bytes; i++)
@@ -256,7 +252,7 @@ module dcache_real
                                        replay_wbe : dbus.wbe;
 
    // A replay owns the request even if ready withdraws the live valid.
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (!rst_n) begin
         replay_valid <= 1'b0;
         replay_wdata <= 'x;
@@ -301,7 +297,7 @@ module dcache_real
       end
    endfunction
 
-   always @(*) begin
+   always_comb begin
       start_writeback = 1'b0;
       start_fill = 1'b0;
 
@@ -319,7 +315,7 @@ module dcache_real
       end
    end
 
-   always @(*) begin
+   always_comb begin
       dbus.rdata = state == S_DONE ? done_rdata :
                    state == S_FILL ? dmem.rdata : lookup_data[31:0];
 
@@ -354,7 +350,7 @@ module dcache_real
         $error("dcache size_bits must be between 2 and ram_size_bits - 1");
    end
 
-   always @(*) begin
+   always_comb begin
       ram_read_row = lookup_row;
       if (replay_lookup) begin
          ram_read_row = dbus_row;
@@ -395,7 +391,7 @@ module dcache_real
       assign dma.hit = dma_hit_q;
       assign dma.rdata = dma_rdata_q;
 
-      always @(posedge clk or negedge rst_n)
+      always_ff @(posedge clk or negedge rst_n)
         if (!rst_n) begin
            dma_state <= DMA_IDLE;
            dma_row_q <= '0;
@@ -449,7 +445,7 @@ module dcache_real
       assign dma.rdata = '0;
    end endgenerate
 
-   always @(posedge clk) begin
+   always_ff @(posedge clk) begin
       if (dma_pause) begin
          lookup_valid <= 1'b0;
          lookup_cbo <= CBO_NONE;
@@ -490,7 +486,7 @@ module dcache_real
       read_bypass_tag_write <= cache_write_tag_enable;
    end
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (!rst_n) begin
         state <= S_IDLE;
         pending <= P_MISS;
@@ -675,7 +671,7 @@ module dcache #(`CONFIG)
 	 assign dbus.ready = dmem.ready | cbo_valid(dbus.cbo);
 	 assign dbus.busy  = dmem.busy;
 	 reg dma_ready_q;
-	 always @(posedge clk or negedge rst_n)
+	 always_ff @(posedge clk or negedge rst_n)
 	   if (!rst_n)
 	     dma_ready_q <= 1'b0;
 	   else if (clken)

@@ -24,19 +24,16 @@ module retstack_ram #(`CONFIG)
    input		   we,
    output [31:0]	   q
 );
-   reg [31:0] ram [0:(1 << PREDICT_RET)-1];
-   reg [PREDICT_RET-1:0] a_q = 'b0;
-
 `ifndef SYNTHESIS
    // The retstack can be used speculatively, so make sure it
    // doesn't contain x on startup.
-   initial begin
-     for (int i = 0; i < (1 << PREDICT_RET); i++)
-       ram[i] = PC_MASK;
-   end
+   reg [31:0] ram [0:(1 << PREDICT_RET)-1] = '{default:PC_MASK};
+`else
+   reg [31:0] ram [0:(1 << PREDICT_RET)-1];
 `endif
+   reg [PREDICT_RET-1:0] a_q = 'b0;
 
-   always @(posedge clk)
+   always_ff @(posedge clk)
      if (clken) begin
 	if (we)
 	  ram[a] <= d & PC_MASK;
@@ -143,7 +140,7 @@ module predict_branch #(`CONFIG)
 	 always_comb
 	   ret_stack_ptr = d_retstack - is_ret + is_call;
 
-	 always @(posedge clk or negedge rst_n)
+	 always_ff @(posedge clk or negedge rst_n)
 	   if (~rst_n) begin
 	      d_retstack <= 'b0;
 	   end else if (clken) begin
@@ -165,7 +162,7 @@ module predict_branch #(`CONFIG)
       is_link = { r[4:3], r[1:0] } == 4'b0001;
    endfunction
 
-   always @(*)
+   always_comb
      begin
 	logic signed [31:0] bj_offset;
 	logic signed [31:0] bj_pc;
@@ -308,7 +305,7 @@ module predict_branch #(`CONFIG)
 	next_pc = (br_take ? pred_pc : succ_pc) & PC_MASK;
      end
 
-   always @(posedge clk or negedge rst_n)
+   always_ff @(posedge clk or negedge rst_n)
      if (~rst_n) begin
 	next_pc_q  <= RESET_PC & PC_MASK;
 	br_take_q  <= 1'b1;
@@ -421,7 +418,7 @@ module fetch #(`CONFIG)
    wire [31:0]	     iword = ibus.ready ? ibus.rdata : 32'bx;
 
    // Do we have a usable instruction for the D stage?
-   always @(*)
+   always_comb
      begin
 	if (~f2_pc[1]) begin
 	   f2_insn	= iword;
@@ -456,7 +453,7 @@ module fetch #(`CONFIG)
    // *fetch datum*, not necessarily the next *instruction*.
    assign f1_advance = f2_have_data & ~(pref_valid & f2_is_16);
 
-   always @(*)
+   always_comb
      if (br_take && f2_advance) begin
 	ibus.a = next_pc & PC_MASK;
 	ibus.a[1:0] = 2'b00;	// Meaningless bits
@@ -482,7 +479,7 @@ module fetch #(`CONFIG)
    rv32c_comb #(`CFG, .enabled(WITH_RVC && EARLY_RVC))
    rvc (.d(f2_insn), .q(f2_insn_final));
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n)
        begin
 	  d_pc	       <= RESET_PC & PC_MASK;

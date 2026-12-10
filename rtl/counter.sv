@@ -21,15 +21,12 @@ module counter #(
     output [o_bits-1:0]	    ctr		// Counter output
     );
 
-   reg [o_bits-1:0]	    ctr_q;
+   localparam [o_bits-1:0]  ctr_mask = (1'b1 << c_bits) - 1'b1;
+   reg [o_bits-1:0]	    ctr_q = resetval & ctr_mask;
    wire			    sbit = (sext && c_bits && o_bits < c_bits)
 			    ? ctr_q[c_bits-1] : 1'b0;
-   wire [o_bits-1:0]	    ctr_mask = (1'b1 << c_bits) - 1'b1;
 
-   initial
-     ctr_q <= resetval & ctr_mask;
-
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n)
        ctr_q <= resetval & ctr_mask;
      else if (clken) begin

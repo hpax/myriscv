@@ -29,38 +29,27 @@ module sh_rot
 //   wire [2*width-1:0]  in = { d, {width{1'b0}} };
 //   wire [2*width-1:0]  shr = in >> cnt;
 //
-//   always @(*)
+//   always_comb
 //     q = shr[width-1:0] | shr[2*width-1:width];
 
 // *** Variant 2
-//   always @(*)
+//   always_comb
 //     for (integer i = 0; i < width; i++)
 //       q[i] = d[(i+cnt) & (width-1)];
 
 // *** Variant 3
-   always @(*)
+   always_comb
      begin
 	logic [width-1:0] xa;
 
 	xa = d;
-	for (integer i = 0; i < $clog2(width); i++)
-	  begin
-	     if (cnt[i])
-	       begin
-		  logic [$clog2(width):0] ioffs;
-		  logic [width-1:0] xb;
-
-		  ioffs = 'b0;
-		  ioffs[i] = 1'b1;
-		  for (integer j = 0; j < width; j++)
-		    begin
-		       logic [$clog2(width)-1:0] joffs;
-		       joffs = j + ioffs;
-		       xb[j] = xa[joffs];
-		    end
-		  xa = xb;
-	       end
-	  end // for (integer i = 0; i < $clog2(width); i++)
+	for (integer i = 0; i < $clog2(width); i++) begin
+	   logic [width-1:0] xb;
+	   for (integer j = 0; j < width; j++)
+	     xb[j] = xa[(j + (1 << i)) & (width - 1)];
+	   if (cnt[i])
+	     xa = xb;
+	end
 
 	q = xa;
      end
@@ -81,7 +70,7 @@ module sh_rotate
 
    logic [$clog2(width)-1:0]  cnt;
 
-   always @(*)
+   always_comb
      unique casez (op.srot)
        SROT_NONE:  cnt = 'b0;
        SROT_RIGHT: cnt = shamt;
@@ -108,7 +97,7 @@ module sh_maskgen
     output logic [width-1:0]  q
     );
 
-   always @(*) begin
+   always_comb begin
       logic [$clog2(width)-1:0] amt;
 
       unique case (op.smpos)

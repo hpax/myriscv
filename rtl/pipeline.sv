@@ -53,7 +53,7 @@ module pipe_ctl #(`CONFIG)
    // Bubble due to W -> E forwarding necessary, for the following instruction
    // (i.e. this is a D stage signal.)
    reg	      d_me_hazard;
-   always @(*)
+   always_comb
      d_me_hazard = d_valid_o &
 		   (regeq(e_op.rd_m, e_op.rd, d_op.rs1_valid, d_op.rs1) |
 		    regeq(e_op.rd_m, e_op.rd, d_op.rs2_valid, d_op.rs2) |
@@ -61,7 +61,7 @@ module pipe_ctl #(`CONFIG)
 
    // Bypass control: pick the source for the next execution of the
    // E stage.
-   always @(*) begin
+   always_comb begin
       d_rs1_e	  = regeq(e_op.rd_e, e_op.rd, d_op.rs1_valid, d_op.rs1);
       d_rs1_m	  = regeq(m_op.rd_m, m_op.rd, d_op.rs1_valid, d_op.rs1);
       d_rs1_w	  = regeq(w_op.rd_m, w_op.rd, d_op.rs1_valid, d_op.rs1);
@@ -83,7 +83,7 @@ module pipe_ctl #(`CONFIG)
    assign f_restart	= m_kill;
    assign d_advance	= d_valid_o & ~d_stall & ~m_kill;
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n)
        begin
 	  e_valid_i <= 1'b0;

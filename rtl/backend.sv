@@ -210,7 +210,7 @@ module backend #(`CONFIG)
    wire	  m_accept = m_valid_i & ~m_busy & ~m_trap;
 
    // Latched output to M stage; also used by the bypass network
-   always @(posedge clk)
+   always_ff @(posedge clk)
      if (e_clken)
        m_din <= e_dout;
 
@@ -233,7 +233,7 @@ module backend #(`CONFIG)
 
    // W stage
    reg [31:0]	      w_din;
-   always @(posedge clk)
+   always_ff @(posedge clk)
      if (w_clken)
 	 begin
 	    if (m_dout_be[0]) w_din[7:0]   <= m_dout[7:0];
@@ -284,7 +284,7 @@ module backend #(`CONFIG)
    logic [31:0] e_src2;
    generate
       if (EARLY_BYPASS_MUX) begin : bypass_early
-	always @(negedge rst_n or posedge clk)
+	always_ff @(negedge rst_n or posedge clk)
 	  if (~rst_n) begin
 	     e_src1 <= 32'bx;
 	     e_src2 <= 32'bx;
@@ -301,7 +301,7 @@ module backend #(`CONFIG)
 	 reg [31:0] e_src1_q;
 	 reg [31:0] e_src2_q;
 
-	always @(negedge rst_n or posedge clk)
+	always_ff @(negedge rst_n or posedge clk)
 	  if (~rst_n) begin
 	     e_src1_q	<= 32'bx;
 	     e_src2_q	<= 32'bx;
@@ -408,7 +408,7 @@ module backend #(`CONFIG)
    //
    logic [31:0]	e_addr1;
    logic [31:0]	e_addr2;
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	e_addr1 <= 'bx;
 	e_addr2 <= 'bx;
@@ -433,7 +433,7 @@ module backend #(`CONFIG)
       if (ALU_EARLY_DECODE) begin : alu_decode_early
 	 aluctl_t d_aluctl;
 	 alu_decode #(`CFG) alu_decode (.op(d_op), .ctl(d_aluctl));
-	 always @(negedge rst_n or posedge clk)
+	 always_ff @(negedge rst_n or posedge clk)
 	   if (~rst_n)
 	     e_aluctl <= 'bx;
 	   else if (e_clken)
@@ -478,7 +478,7 @@ module backend #(`CONFIG)
 
    // For a CSR with read side effects, the read side effect
    // should be conditioned on e_accept & e_op.csrr.
-   always @(*) begin
+   always_comb begin
       e_rng_rstb = 1'b0;
       e_csr_rval = 32'b0;
 
@@ -540,7 +540,7 @@ module backend #(`CONFIG)
       endcase
    end
 
-   always @(*)
+   always_comb
      unique casez (e_op.funct3)
        3'b?01:  e_csr_wval  = e_src1;
        3'b?10:  e_csr_wval  = e_csr_rval |  e_src1;
@@ -597,7 +597,7 @@ module backend #(`CONFIG)
    // anything other than CSR logic testing given the register context
    // system, but it *is* useful for that...
    //
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n)
        csrval_mscratch <= 'b0;
      else if (clken)
@@ -656,7 +656,7 @@ module backend #(`CONFIG)
    wire		do_vector_interrupts = IRQ_VECTOR_BITS && (mtvec & 1);
    wire [31:0]	mtvec_addr = { mtvec[31:2], 2'b00 } & PC_MASK;
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	e_pc <= RESET_PC & PC_MASK;
      end else if (e_kill | (e_accept & ~e_stall)) begin
@@ -670,7 +670,7 @@ module backend #(`CONFIG)
    // that passes the E stage (and thus is bound to complete)
 `ifndef SYNTHESIS
    bit trace_pc = TRACE_PC;
-   always @(negedge rst_n or posedge clk) begin
+   always_ff @(negedge rst_n or posedge clk) begin
       if (trace_pc) begin
 	 if (~rst_n) begin
 	   $display("(%d) E: RESET %x",
@@ -725,7 +725,7 @@ module backend #(`CONFIG)
 	  e_redirect_traps = dcsr.ebreaku;
      end
 
-   always @(*)
+   always_comb
      begin
 	e_fencei 	   = 1'b0;
 	e_succ_pc 	   = e_pc;
@@ -890,7 +890,7 @@ module backend #(`CONFIG)
    // Hold interrupts with step is armed
    assign	e_dbg_hold = e_step | (e_dret & dcsr.step);
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	e_haltreq	<= 1'b0;
 	e_debugging	<= 1'b0;
@@ -910,7 +910,7 @@ module backend #(`CONFIG)
    logic [NUM_IRQS-1:0]	irq_wakeup; // WFI wakeup mask
 
    // Note that e_irq_vector must be zero if !e_irq
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	e_irq	     <= 1'b0;
 	e_irq_vector <= 'b0;
@@ -947,7 +947,7 @@ module backend #(`CONFIG)
    rcontext_t  m_dcontext;	// interrupted context on debug entry
    reg	       m_fencei;	// Don't unkill until the real M stage is done
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	m_kill		     <= 1'b0;
 	m_fencei	     <= 1'b0;
@@ -980,7 +980,7 @@ module backend #(`CONFIG)
      end
 
    // Handle intack and d_irq_clear
-   always @(*) begin
+   always_comb begin
       e_intack      = 'b0;
       d_irqs_clear  = 'b0;
       if (e_take_irq) begin
@@ -998,7 +998,7 @@ module backend #(`CONFIG)
    //
    // Flags for delayed updates of mepc, mcause, etc.
    //
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	mtvec <= mtvec_reset;
 	mie   <= 'b0;
@@ -1044,7 +1044,7 @@ module backend #(`CONFIG)
    //
    // E stage output data MUX
    //
-   always @(*) begin
+   always_comb begin
       // No output, or delivered from M stage
       e_dout = 32'bx;
       unique case (e_op.itype)
@@ -1084,7 +1084,7 @@ module backend #(`CONFIG)
    logic       ldst_valid;
    cbo_t       ldst_cbo;
 
-   always @(*) begin
+   always_comb begin
       ldst_valid = e_accept & insn_mem(e_op.itype);
       ldst_cbo   = CBO_NONE;
 
@@ -1137,7 +1137,7 @@ module backend #(`CONFIG)
       if (WITH_Zalrsc && WITH_Ziccrse && Ziccrse_bits) begin : zirccrse
 	 reg [Ziccrse_bits-1:0] lrsc_hold_ctr;
 
-	 always @(negedge rst_n or posedge clk)
+	 always_ff @(negedge rst_n or posedge clk)
 	   if (~rst_n)
 	      lrsc_hold_ctr <= 'b0;
 	   else if (clken) begin
@@ -1155,7 +1155,7 @@ module backend #(`CONFIG)
 
    generate
       if (WITH_Zalrsc) begin : zalrsc
-	 always @(negedge rst_n or posedge clk)
+	 always_ff @(negedge rst_n or posedge clk)
 	   if (~rst_n) begin
 	      lrsc_resv     <= 1'b0;
 	      lrsc_hold_q   <= 1'b0;
@@ -1178,7 +1178,7 @@ module backend #(`CONFIG)
    //
    // M stage output MUX
    //
-   always @(*) begin
+   always_comb begin
       m_dout	= m_din;
       m_dout_be = 4'b1111;
       m_valid_o = m_accept;

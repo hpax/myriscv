@@ -88,8 +88,12 @@ module rv32c_comb #(`CONFIG,
    wire [4:0]	    p2 = { 2'b01, i[4:2] }; // rs2'/rd'
    wire [4:0]	    r1 = i[11:7];	    // rs1/rd
    wire [4:0]	    r2 = i[6:2];	    // rs2/rd
+   wire signed [11:0] cj_imm = {i[12], i[8], i[10:9], i[6], i[7], i[2],
+				 i[11], i[5:3], 1'b0};
+   wire signed [9:0] addi16sp_imm =
+			{i[12], i[4:3], i[5], i[2], i[6], 4'b0};
 
-   always @(*)
+   always_comb
      begin
 	if (!enabled) begin
 	   // This unit is bypassed
@@ -164,16 +168,6 @@ module rv32c_comb #(`CONFIG,
 		    o = addi(r1, r1, ci_imm);
 
 		  3'b?01: begin	// C.J[AL]
-		     logic signed [11:0]  cj_imm;
-		     cj_imm[0]     = 1'b0;
-		     cj_imm[5]     = i[2];
-		     cj_imm[3:1]   = i[5:3];
-		     cj_imm[7]     = i[6];
-		     cj_imm[6]     = i[7];
-		     cj_imm[10]    = i[8];
-		     cj_imm[9:8]   = i[10:9];
-		     cj_imm[4]     = i[11];
-		     cj_imm[11]    = i[12];
 		     // rd: x0 (zero) for J, x1 (ra) for JAL
 		     o = jal({4'b0, ~i[15]}, cj_imm);
 		  end
@@ -185,8 +179,6 @@ module rv32c_comb #(`CONFIG,
 		     if (r1 == R_SP)
 		       begin
 			  // C.ADDI16SP
-			  logic signed [9:0] addi16sp_imm;
-			  addi16sp_imm = {i[12], i[4:3], i[5], i[2], i[6], 4'b0};
 			  if (!STRICT_UNDEFINED || MATCH_BINUTILS || ci_imm)
 			    o = addi(R_SP, R_SP, addi16sp_imm);
 		       end

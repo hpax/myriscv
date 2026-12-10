@@ -39,7 +39,7 @@ module decode_comb #(`CONFIG)
    wire signed [31:0] j_imm = $signed({i[31], i[19:12], i[20], i[30:21], 1'b0});
    wire signed [31:0] u_imm = $signed({i[31:12], 12'b0});
 
-   always @(*)
+   always_comb
      begin
 	logic can_pred;
 
@@ -374,7 +374,7 @@ module decode_comb #(`CONFIG)
 	// Give the synthesizer a bit more flexibility
 	if (op.itype == INSN_ERR)
 	  op = err_op(op.pc, op.i16, op.mcontext);
-     end // always @ (*)
+     end
 endmodule
 
 module decode_seq #(`CONFIG)
@@ -408,8 +408,9 @@ module decode_seq #(`CONFIG)
    multinfo_t mult_invalid = { 1'b0, CTX_X, 5'bx, 5'bx, 2'bx };
    multinfo_t mult;
    logic [1:0]	mulhifunc_c;
+   wire		is_mull = !op_i.funct3[1:0];
 
-   always @(*) begin
+   always_comb begin
       op_o = op_i;
       mulhifunc_c = 2'bx;
 
@@ -425,8 +426,6 @@ module decode_seq #(`CONFIG)
 	 op_o.rd_m   = 1'b0;
       end else if (op_o.itype == INSN_MUL) begin
 	 // Multiply cache handling handling
-	 logic is_mull;
-	 is_mull = !op_i.funct3[1:0];
 	 if (FORWARD_MUL && mult.valid &&
 	     (!(mult.ctx ^ op_i.mcontext.m) & CTX_MASK) &&
 	   (is_mull || op_i.funct3[1:0] == mult.hifunc) &&
@@ -445,7 +444,7 @@ module decode_seq #(`CONFIG)
       end
    end
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	mult <= mult_invalid;
      end else if (d_clken) begin
@@ -541,7 +540,7 @@ module decode_srcregs #(`CONFIG)
    localparam [4:0] R_RA   = 5'd1;
    localparam [4:0] R_SP   = 5'd2;
 
-   always @(*) begin
+   always_comb begin
       rs1.c = mc.m;
       rs2.c = mc.m;
 

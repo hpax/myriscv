@@ -61,7 +61,8 @@ module icache
 
    reg [tag_bits-1:0]	  tag_mem  [0:rows-1];
    reg [linesize-1:0]	  data_mem [0:rows-1];
-   reg			  valid_mem[0:rows-1];
+   // Otherwise the icache must be flushed before leaving TCM.
+   reg			  valid_mem[0:rows-1] = '{default:1'b0};
 
    wire [row_bits-1:0]	  ibus_row = ibus.a[row_bits+line_bits-1:line_bits];
    wire [tag_bits-1:0]	  ibus_tag = ibus.a[ram_size_bits-1:ram_size_bits-tag_bits];
@@ -73,16 +74,8 @@ module icache
 
    wire			  have_data = imem.valid & imem.ready;
 
-   // If this is not inherently true then the icache will need to be
-   // explicitly flushed through write operations before leaving
-   // TCM memory, or anything can happen...
-   initial begin
-      for (int i = 0; i < rows; i++)
-	valid_mem[i] = 1'b0;
-   end
-
    // Tag memory array
-   always @(posedge clk) begin
+   always_ff @(posedge clk) begin
       ibus_tag_cmp <= tag_mem[ibus_row];
       imem_tag_cmp <= tag_mem[imem_row];
       if (have_data)
@@ -90,7 +83,7 @@ module icache
    end
 
    // Data memory array
-   always @(posedge clk) begin
+   always_ff @(posedge clk) begin
       ibus.rdata <= data_mem[ibus_row];
       if (have_data)
 	data_mem[imem_row] <= imem.rdata;
@@ -106,7 +99,7 @@ module icache
 
    logic	      cvalid_ibus;
 
-   always @(posedge clk) begin
+   always_ff @(posedge clk) begin
       cvalid_tag   <= imem_tag;
       cvalid_row   <= imem_row;
       imem_inval_q     <= imem.inval;	// Invalidate on tag match
@@ -114,14 +107,14 @@ module icache
       have_data_q  <= have_data;
    end
 
-   always @(*) begin
+   always_comb begin
       cvalid_we  = have_data_q | imem_inval_geo_q |
 		   (imem_inval_q & (cvalid_tag == imem_tag_cmp));
       cvalid_set = have_data_q;
    end
 
    // Validity array
-   always @(posedge clk) begin
+   always_ff @(posedge clk) begin
       cvalid_ibus <= valid_mem[ibus_row];
       if (cvalid_we)
 	valid_mem[cvalid_row] <= cvalid_set;
@@ -136,7 +129,7 @@ module icache
 		      (cvalid_ibus & (ibus_tag_q == ibus_tag_cmp));
    assign ibus.ready = ibus_valid_q & ibus_match;
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	ibus_valid_q <= 1'b0;
 	ibus_tag_q   <= 'bx;

@@ -32,7 +32,8 @@ module regfile #(`CONFIG)
    localparam int       bregs	  = $clog2(CONTEXTS) + 5;
    localparam int	nregs	  = CONTEXTS << 5;
 
-   reg [3:0][7:0]	r[0:nregs-1];
+   reg [3:0][7:0]	r[0:nregs-1] =
+			   '{default:(REGFILE_ZERO_INIT ? 32'b0 : 32'bx)};
 
    // Register index into the memory array. This allows for
    // e.g. hardware implementations that want to keep the non-existent
@@ -48,13 +49,9 @@ module regfile #(`CONFIG)
    // Note: the core will never try to write to GPR register 0.
    // (otherwise the bypass network would try to forward dummy x0
    // writes.)
-   initial
-     for (int i = 0; i < nregs; i++)
-       r[i] <= REGFILE_ZERO_INIT ? 32'b0 : 32'bx;
-
    reg rs1_zero;
    reg rs2_zero;
-   always @(posedge clk) begin
+   always_ff @(posedge clk) begin
       if (rs_valid) begin
 	 rs1_zero  <= ~|rs1.r;
 	 rs2_zero  <= ~|rs2.r;
@@ -81,7 +78,7 @@ module regfile #(`CONFIG)
    wire [31:0] wr_mask = {{8{rd_wbe[3]}}, {8{rd_wbe[2]}},
 			  {8{rd_wbe[1]}}, {8{rd_wbe[0]}}};
 
-   always @(posedge clk) begin
+   always_ff @(posedge clk) begin
       if (rs_valid) begin
 	 rs1_dq <= r[ix1];
 	 rs2_dq <= r[ix2];

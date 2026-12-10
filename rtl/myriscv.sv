@@ -99,7 +99,7 @@ module myriscv #(`CONFIG) (
    //
    // Memory map decode
    //
-   always @(*)
+   always_comb
      begin
 	dbus_err_sel = 1'b0;
 	dbus_tcm_sel = 1'b0;
@@ -134,7 +134,7 @@ module myriscv #(`CONFIG) (
      end
 
    // Bus error
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n)
        buserr <= 1'b0;
      else
@@ -173,7 +173,7 @@ module myriscv #(`CONFIG) (
 	 assign mem_wrq = 1'b0;
 	 assign mem_wbe = '0;
 	 reg dma_ready_q;
-	 always @(posedge clk or negedge rst_n)
+	 always_ff @(posedge clk or negedge rst_n)
 	   if (!rst_n)
 	     dma_ready_q <= 1'b0;
 	   else if (clken)
@@ -227,7 +227,7 @@ module myriscv #(`CONFIG) (
 	 assign imem.ready = mem.ready & ~mem_is_dbus;
 	 assign dmem.busy  = mem.busy;
 
-	 always @(negedge rst_n or posedge clk)
+	 always_ff @(negedge rst_n or posedge clk)
 	   if (~rst_n) begin
 	      mem.valid      <= 1'b0;
 	      mem_wrq        <= 1'bx;
@@ -268,7 +268,7 @@ module myriscv #(`CONFIG) (
    assign io.valid = io_pending & ~io.ready;
 
    // I/O bus
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	io_ready_q    <= 1'b0;
 	io.a          <= 'bx;
@@ -304,7 +304,7 @@ module myriscv #(`CONFIG) (
    reg ibus_tcm_sel_q;
    reg ibus_err_sel_q;
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	dbus_io_sel_q  <= 1'bx;
 	dbus_mem_sel_q <= 1'bx;
@@ -325,7 +325,7 @@ module myriscv #(`CONFIG) (
 	ibus_err_sel_q <= ibus_err_sel;
      end
 
-   always @(*)
+   always_comb
      begin
 	unique case ({dbus_io_sel_q, dbus_mem_sel_q, dbus_tcm_sel_q})
 	  3'b000:  dbus.rdata = INVALID_DATA;
@@ -440,7 +440,7 @@ module myriscv #(`CONFIG) (
 
    wire [NUM_IRQS:0] irq_mask = { {NUM_IRQS{1'b1}}, 1'b0 };
 
-   always @(negedge rst_n or posedge clk)
+   always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	d_irqs     <= 'b0;
 	d_irq_q    <= 'b0;
