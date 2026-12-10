@@ -422,7 +422,7 @@ module backend #(`CONFIG)
 	 always_ff @(negedge rst_n or posedge clk)
 	   if (~rst_n)
 	     e_aluctl <= 'bx;
-	   else if (e_clken)
+	   else if (clken && !d_src_hold)
 	     e_aluctl <= d_aluctl;
       end else begin : alu_decode
 	 alu_decode #(`CFG) alu_decode (.op(e_op), .ctl(e_aluctl));

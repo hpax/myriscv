@@ -23,7 +23,8 @@ WORK      := work
 STAMP     := $(WORK)/.build-stamp
 
 .PHONY: all run check-busif check-dcache-dma check-debug check-sh-rot \
-	check-counter check-rng check-regfile check-control clean FORCE
+	check-counter check-rng check-regfile check-control check-early-alu \
+	check-fetch clean FORCE
 
 all: $(STAMP)
 
@@ -95,7 +96,7 @@ check-control: $(STAMP)
 	    -do "set check_no_mem $$no_mem; set check_misa 1; set check_lookup $$lookup; set check_forward $$forward; do control.tcl" \
 	    || exit $$?; \
 	done
-	@for option in dcache_size_bits TRAP_BADALU EARLY_BYPASS_MUX; do \
+	@for option in dcache_size_bits TRAP_BADALU EARLY_BYPASS_MUX ALU_EARLY_DECODE; do \
 	  $(VSIM) -t 1ps -c -onfinish stop -voptargs=+acc \
 	    -L altera_ver -L lpm_ver -L sgate_ver -L altera_mf_ver \
 	    -L altera_lnsim_ver -L cycloneive_ver -L work test \
@@ -116,6 +117,25 @@ check-control: $(STAMP)
 	    -do "set check_no_mem 0; set check_misa 1; set check_lookup 0; set max_cycles 3000; do control.tcl" \
 	    || exit $$?; \
 	done
+
+check-early-alu: $(STAMP)
+	@for bypass in 0 1; do \
+	  $(VSIM) -t 1ps -c -onfinish stop -voptargs=+acc \
+	    -L altera_ver -L lpm_ver -L sgate_ver -L altera_mf_ver \
+	    -L altera_lnsim_ver -L cycloneive_ver -L work test \
+	    -G/test/cpu/ALU_EARLY_DECODE=1 -G/test/cpu/EARLY_BYPASS_MUX=$$bypass \
+	    +tcm_init=$(TEST_DIR)/memory/memory.tcm.hex \
+	    +mem_init=$(TEST_DIR)/memory/memory.mem.hex \
+	    -do early_alu.tcl || exit $$?; \
+	done
+
+check-fetch: $(STAMP)
+	$(VSIM) -t 1ps -c -onfinish stop -voptargs=+acc \
+	  -L altera_ver -L lpm_ver -L sgate_ver -L altera_mf_ver \
+	  -L altera_lnsim_ver -L cycloneive_ver -L work test \
+	  +tcm_init=$(TEST_DIR)/memory/memory.tcm.hex \
+	  +mem_init=$(TEST_DIR)/memory/memory.mem.hex \
+	  -do fetch_stall.tcl
 
 check-debug: $(STAMP)
 	@for debug in 0 1; do \

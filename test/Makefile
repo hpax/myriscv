@@ -34,7 +34,7 @@ mem_start  := 0x40000000
 
 .SECONDARY:
 
-.PHONY: all tests bench run check-debug check-control run-dma-ownership run-dma-no-ram $(TESTNAMES) $(addprefix run-,$(TESTNAMES))
+.PHONY: all tests bench run check-debug check-control check-early-alu check-fetch run-dma-ownership run-dma-no-ram $(TESTNAMES) $(addprefix run-,$(TESTNAMES))
 
 LIB = lib/libtest.a
 LIBCSRC = $(wildcard lib/*.c)
@@ -57,6 +57,12 @@ check-debug: debug
 
 check-control: contexts interrupt memory
 	$(MAKE) -C $(BENCH) check-control TEST_DIR=$(abspath tests)
+
+check-early-alu: memory
+	$(MAKE) -C $(BENCH) check-early-alu TEST_DIR=$(abspath tests)
+
+check-fetch: memory
+	$(MAKE) -C $(BENCH) check-fetch TEST_DIR=$(abspath tests)
 
 run-dma-ownership: memory
 	$(MAKE) -C $(BENCH) run TEST=memory \
