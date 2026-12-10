@@ -18,12 +18,12 @@ RTL_SRCS := $(addprefix $(RTL_DIR)/, \
 	regfile.sv pipeline.sv myriscv.sv mult.sv ldst.sv fetch.sv \
 	backend.sv decode.sv alu.sv rng.sv icache.sv dcache.sv)
 BENCH_SRCS := test.sv extmem.sv busif_test.sv dcache_dma_test.sv \
-	sh_rot_test.sv counter_test.sv
+	sh_rot_test.sv counter_test.sv rng_test.sv regfile_test.sv
 WORK      := work
 STAMP     := $(WORK)/.build-stamp
 
 .PHONY: all run check-busif check-dcache-dma check-debug check-sh-rot \
-	check-counter clean FORCE
+	check-counter check-rng check-regfile check-control clean FORCE
 
 all: $(STAMP)
 
@@ -72,6 +72,38 @@ check-sh-rot: $(STAMP)
 check-counter: $(STAMP)
 	$(VSIM) -c -onfinish exit -L work counter_test \
 		-do busif_test.tcl
+
+check-rng: $(STAMP)
+	$(VSIM) -c -onfinish exit -L work rng_test \
+		-do busif_test.tcl
+
+check-regfile: $(STAMP)
+	$(VSIM) -c -onfinish exit -L work regfile_test \
+		-do busif_test.tcl
+
+check-control: $(STAMP)
+	@for test in contexts interrupt memory; do \
+	  no_mem=1; lookup=0; \
+	  if test "$$test" = memory; then no_mem=0; lookup=1; fi; \
+	  $(VSIM) -t 1ps -c -onfinish stop -voptargs=+acc \
+	    -L altera_ver -L lpm_ver -L sgate_ver -L altera_mf_ver \
+	    -L altera_lnsim_ver -L cycloneive_ver -L work test \
+	    -G/test/cpu/WITH_misa=1 \
+	    +tcm_init=$(TEST_DIR)/$$test/$$test.tcm.hex \
+	    +mem_init=$(TEST_DIR)/$$test/$$test.mem.hex \
+	    -do "set check_no_mem $$no_mem; set check_misa 1; set check_lookup $$lookup; do control.tcl" \
+	    || exit $$?; \
+	done
+	@for option in dcache_size_bits TRAP_BADALU; do \
+	  $(VSIM) -t 1ps -c -onfinish stop -voptargs=+acc \
+	    -L altera_ver -L lpm_ver -L sgate_ver -L altera_mf_ver \
+	    -L altera_lnsim_ver -L cycloneive_ver -L work test \
+	    -G/test/cpu/$$option=0 -G/test/cpu/WITH_misa=1 \
+	    +tcm_init=$(TEST_DIR)/contexts/contexts.tcm.hex \
+	    +mem_init=$(TEST_DIR)/contexts/contexts.mem.hex \
+	    -do "set check_no_mem 1; set check_misa 1; set check_lookup 0; do control.tcl" \
+	    || exit $$?; \
+	done
 
 check-debug: $(STAMP)
 	@for debug in 0 1; do \

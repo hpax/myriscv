@@ -1,0 +1,64 @@
+# Copyright (C) 2026 H. Peter Anvin <hpa@zytor.com>
+
+onerror {quit -code 1}
+set paused 0
+set saw_lookup 0
+set paused_cache 0
+if {$check_misa} {
+    run 1ps
+    if {[examine -radix hex /test/cpu/backend/csrval_misa] ne "40000106"} {
+        puts "ERROR: incorrect misa value"
+        quit -code 1
+    }
+}
+onbreak {
+    if {[examine -radix hex /test/io/wdata] eq "53534150" && $paused &&
+        (!$check_lookup || ($saw_lookup && $paused_cache))} {
+        quit -code 0
+    } else {
+        quit -code 1
+    }
+}
+for {set i 0} {$i < 100000} {incr i} {
+    run 1ns
+    if {$check_no_mem && [examine -radix binary /test/mem/valid] == 1} {
+        puts "ERROR: non-RAM program issued an external-memory request"
+        quit -code 1
+    }
+    if {$check_lookup &&
+        [examine -radix binary /test/cpu/dcache_lookup_valid] == 1} {
+        set addr [examine -radix hex /test/cpu/dcache_lookup_a]
+        if {[scan $addr %x address] == 1 &&
+            $address >= 0x40000000 && $address < 0x80000000} {
+            set saw_lookup 1
+        }
+    }
+    if {!$paused &&
+        [examine -radix binary /test/cpu/backend/e_valid_i] == 1 &&
+        [examine -radix binary /test/cpu/backend/e_pc_ok] == 1 &&
+        [examine -radix binary /test/cpu/backend/e_stall] == 0} {
+        set pc [examine /test/cpu/backend/e_pc]
+        set src1 [examine /test/cpu/backend/e_src1]
+        set src2 [examine /test/cpu/backend/e_src2]
+        force -freeze /test/clken 0
+        run 3ns
+        if {[examine /test/cpu/backend/e_pc] ne $pc ||
+            [examine /test/cpu/backend/e_src1] ne $src1 ||
+            [examine /test/cpu/backend/e_src2] ne $src2} {
+            puts "ERROR: execute state changed while clken was low"
+            quit -code 1
+        }
+        noforce /test/clken
+        set paused 1
+    }
+    if {$check_lookup && !$paused_cache && $paused &&
+        [examine -radix binary /test/cpu/dbus_mem/valid] == 1 &&
+        [examine -radix binary /test/cpu/dcache_lookup_valid] == 1} {
+        force -freeze /test/clken 0
+        run 3ns
+        noforce /test/clken
+        set paused_cache 1
+    }
+}
+puts "ERROR: control regression timed out"
+quit -code 1
