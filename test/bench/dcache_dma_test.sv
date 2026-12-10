@@ -504,6 +504,23 @@ module dcache_dma_test;
       check(result === 32'h12cc56aa, "pipelined store forwarding lost data");
       cpu(0, 32'h40000084, 0, 0, 0, result);
       check(result === 32'h1234bb78, "pipelined store changed another row");
+
+      // A paused clock must not replace the current lookup with the next one.
+      @(negedge clk);
+      lookup_a = 32'h40000080; lookup_valid = 1; lookup_wrq = 0;
+      @(negedge clk);
+      dbus.a = 32'h40000080; dbus.valid = 1; wrq = 0;
+      lookup_a = 32'h40000084;
+      clken = 0;
+      repeat (2) @(negedge clk);
+      clken = 1;
+      #1; check(dbus.ready && dbus.rdata === 32'h12cc56aa,
+                "paused lookup changed the pending load");
+      @(negedge clk);
+      dbus.valid = 0;
+      lookup_valid = 0;
+      @(negedge clk);
+
       cpu(0, 32'h40000080, 0, 0, 2'b10, result);
       repeat (12) @(negedge clk);
       check(last_write_wbe === 4'b0101, "pipelined dirty mask was lost");

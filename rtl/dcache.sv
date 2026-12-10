@@ -362,6 +362,8 @@ module dcache_real
       end
       if (dma_state == DMA_READ)
         ram_read_row = dma_row_q;
+      if (!clken)
+        ram_read_row = lookup_row;
    end
 
    // The cache arrays are true synchronous memories. The D-stage lookup
@@ -372,7 +374,7 @@ module dcache_real
       .rdata (tag_read),
       .waddr (ram_write_row),
       .wdata (cache_write_tag),
-      .wren  (cache_write && cache_write_tag_enable),
+      .wren  (clken && cache_write && cache_write_tag_enable),
       .wbe   (1'b1)
       );
 
@@ -382,7 +384,7 @@ module dcache_real
       .rdata (data_read),
       .waddr (ram_write_row),
       .wdata (ram_write_data),
-      .wren  (cache_write || dma_write),
+      .wren  (clken && (cache_write || dma_write)),
       .wbe   (ram_write_wbe)
       );
 
@@ -445,7 +447,7 @@ module dcache_real
       assign dma.rdata = '0;
    end endgenerate
 
-   always_ff @(posedge clk) begin
+   always_ff @(posedge clk) if (clken || !rst_n) begin
       if (dma_pause) begin
          lookup_valid <= 1'b0;
          lookup_cbo <= CBO_NONE;
