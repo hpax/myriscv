@@ -97,18 +97,18 @@ module rng_zkr #(`CONFIG)
 
    always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
-	ectr	   <= 5'd0;
+	ectr	   <= Zkr_bits;
 	status	   <= RNG_WAIT;
 	rng_bist_q <= 1'b0;
      end else if (WITH_Zkr & clken) begin
 	rng_bist_q <= rng.bist | (rng_bist_q & ~rstb);
 
 	if (rng.stb)
-	  acc <= { rng.data, acc[Zkr_bits-1:1] } ^
+	  acc <= ((acc >> 1) | { rng.data, {(Zkr_bits-1){1'b0}} }) ^
 		 { {Zkr_bits{acc[0]}} & acc_poly[Zkr_bits:1] };
 
-	if (rng.incr)
-	  ectr <= ectr - ~rng_full; // Saturating counter
+	if (rng.incr && !rng_full)
+	  ectr <= ectr - 1'b1;
 	if (rng.dead | rng.bist | (rstb & (status == RNG_ES16)))
 	  ectr <= Zkr_bits;
 
@@ -116,6 +116,8 @@ module rng_zkr #(`CONFIG)
 	  status <= RNG_DEAD;
 	else if (rng.bist | rng_bist_q)
 	  status <= RNG_BIST;
+	else if (rstb & (status == RNG_ES16))
+	  status <= RNG_WAIT;
 	else if (rng_full)
 	  status <= RNG_ES16;
 	else
