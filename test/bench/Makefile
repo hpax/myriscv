@@ -172,7 +172,7 @@ check-loadforward: $(STAMP)
 	        -G/test/cpu/EARLY_BYPASS_MUX=$$bypass \
 	        -G/test/cpu/ALU_EARLY_DECODE=$$decode \
 	        +tcm_init=$(TCM_INIT_FILE) +mem_init=$(MEM_INIT_FILE) \
-	        -do status.tcl || exit $$?; \
+	        -do "set check_split_pause $$cache; do status.tcl" || exit $$?; \
 	    done; \
 	  done; \
 	done

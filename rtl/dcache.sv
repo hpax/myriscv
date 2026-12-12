@@ -20,6 +20,7 @@ module dcache_ram
    (
     input                         clk,
     input [address_bits-1:0]      raddr,
+    input                         rhold,
     output wire [width-1:0]       rdata,
     input [address_bits-1:0]      waddr,
     input [width-1:0]             wdata,
@@ -43,7 +44,7 @@ module dcache_ram
       .aclr0         (1'b0),
       .aclr1         (1'b0),
       .addressstall_a(1'b0),
-      .addressstall_b(1'b0),
+      .addressstall_b(rhold),
       .byteena_b     (1'b1),
       .clocken0      (1'b1),
       .clocken1      (1'b1),
@@ -79,10 +80,11 @@ module dcache_ram
      ram.wrcontrol_wraddress_reg_b         = "CLOCK0";
 `else
    logic [width-1:0] mem[0:(1 << address_bits)-1] = '{default:'0};
-   logic [width-1:0] rdata_q;
+   logic [address_bits-1:0] raddr_q;
 
    always_ff @(posedge clk) begin
-      rdata_q <= mem[raddr];
+      if (!rhold)
+        raddr_q <= raddr;
       if (wren)
         for (int i = 0; i < bytes; i++)
           if (wbe[i])
@@ -90,7 +92,7 @@ module dcache_ram
               wdata[i*byte_width +: byte_width];
    end
 
-   assign rdata = rdata_q;
+   assign rdata = mem[raddr_q];
 `endif
 endmodule
 
@@ -153,6 +155,7 @@ module dcache_real
    cbo_t                lookup_cbo;
    logic                lookup_wrq;
    logic [row_bits-1:0] ram_read_row;
+   logic                ram_read_hold;
    wire [meta_bits-1:0] tag_read;
    wire [35:0]          data_read;
    logic                read_bypass;
@@ -351,19 +354,21 @@ module dcache_real
    end
 
    always_comb begin
-      ram_read_row = lookup_row;
-      if (replay_lookup) begin
-         ram_read_row = dbus_row;
-      end else if (!lookup_hold_i) begin
-         if (lookup_valid_i)
-           ram_read_row = lookup_a_i[size_bits-1:2];
-         else if (dbus.valid && dbus_cacheable && state == S_IDLE)
-           ram_read_row = dbus_row;
-      end
+      ram_read_row = dbus_row;
+      if (!replay_lookup && !lookup_hold_i && lookup_valid_i)
+        ram_read_row = lookup_a_i[size_bits-1:2];
       if (dma_state == DMA_READ)
         ram_read_row = dma_row_q;
-      if (!clken)
-        ram_read_row = lookup_row;
+   end
+
+   // A DMA read displaces the CPU row, but also invalidates its lookup.
+   // An unprepared request, including a split continuation, is replayed.
+   always_comb begin
+      ram_read_hold = !clken ||
+                      (dma_state != DMA_READ && !replay_lookup &&
+                       (lookup_hold_i ||
+                        (!lookup_valid_i &&
+                         !(dbus.valid && dbus_cacheable && state == S_IDLE))));
    end
 
    // The cache arrays are true synchronous memories. The D-stage lookup
@@ -371,6 +376,7 @@ module dcache_real
    dcache_ram #(.width(meta_bits), .address_bits(row_bits)) tag_mem (
       .clk   (clk),
       .raddr (ram_read_row),
+      .rhold (ram_read_hold),
       .rdata (tag_read),
       .waddr (ram_write_row),
       .wdata (cache_write_tag),
@@ -381,6 +387,7 @@ module dcache_real
    dcache_ram #(.width(36), .address_bits(row_bits), .byte_width(9)) data_mem (
       .clk   (clk),
       .raddr (ram_read_row),
+      .rhold (ram_read_hold),
       .rdata (data_read),
       .waddr (ram_write_row),
       .wdata (ram_write_data),

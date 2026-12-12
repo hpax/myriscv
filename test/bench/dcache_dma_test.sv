@@ -256,6 +256,20 @@ module dcache_dma_test;
 
       cpu(1, 32'h40000000, 32'h11223344, 4'hf, 0, result);
       acquire();
+
+      // The DMA read row must survive a pause in the compare phase.
+      @(negedge clk);
+      valid = 1; swrq = 0; sa = 12'h004;
+      do @(negedge clk); while (dut.dma_state != dut.DMA_COMPARE);
+      clken = 0;
+      repeat (3) @(negedge clk);
+      clken = 1;
+      do @(negedge clk); while (!ready);
+      check(!hit, "paused DMA compare used the CPU lookup row");
+      @(posedge clk);
+      @(negedge clk); valid = 0;
+      @(negedge clk);
+
       snoop(0, 12'h000, 0, 0, 1, 32'h11223344);
       snoop(0, 12'h010, 0, 0, 0, 0);
       snoop(1, 12'h000, 32'haabbccdd, 4'b0101, 1, 0);
