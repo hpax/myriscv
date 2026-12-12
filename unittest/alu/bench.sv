@@ -23,6 +23,14 @@ module bench;
    wire        m_cmp_out;
    wire	       m_valid;
 
+   decoded_insn_t bitcnt_op;
+   aluctl_t bitcnt_ctl_disabled;
+
+   alu_decode #(.WITH_bitcnt(1'b0)) bitcnt_disabled (
+     .op (bitcnt_op),
+     .ctl(bitcnt_ctl_disabled)
+     );
+
    alutest dut (
      .rst_n    ( rst_n ),
      .clk      ( clk ),
@@ -62,6 +70,21 @@ module bench;
       if (!fin) $stop;
       fout         = $fopen(outfile, "w");
       if (!fout) $stop;
+
+      bitcnt_op = '0;
+      bitcnt_op.itype = INSN_ALU;
+      bitcnt_op.funct7 = 7'b011_0000;
+      bitcnt_op.funct3 = 3'b001;
+      for (int i = 0; i < 6; i++) begin
+	 bitcnt_op.rs2.r = (i < 3) ? i : i + 13;
+	 #0.01;
+	 $fdisplay(fout, "bitcnt disabled rs2=%0d %s", bitcnt_op.rs2.r,
+		   bitcnt_ctl_disabled.unit === ALUSRC_ERR ? "PASS" : "FAIL");
+      end
+      bitcnt_op.rs2.r = 4;
+      #0.01;
+      $fdisplay(fout, "sext.b with bitcnt disabled %s",
+		bitcnt_ctl_disabled.unit === ALUSRC_SHIFT ? "PASS" : "FAIL");
 
       rst_n	  <= 1'b0;
       #10.5 rst_n <= 1'b1;

@@ -83,7 +83,8 @@ module alu_decode #(`CONFIG)
 	       { 7'b011_0000, ALU_SLL }: begin
 		  unique casez ({!op.rs2_valid, op.rs2.r})
 		    6'b1_?00??: begin // CTZ, CLZ, CPOP (+inverses)
-		       if (!STRICT_UNDEFINED || op.rs2.r[1:0] != 2'b11)
+		       if (WITH_bitcnt &&
+			   (!STRICT_UNDEFINED || op.rs2.r[1:0] != 2'b11))
 			 if (WITH_Xpabcinv || !op.rs2.r[4])
 			   ctl.unit = ALUSRC_BITCNT;
 		    end
@@ -175,6 +176,7 @@ module alu_decode #(`CONFIG)
 	       end
 	       { 7'b000_0101, 3'b1?? }: if (WITH_minmax) begin
 		  ctl.unit = ALUSRC_MINMAX;
+		  ctl.cond = cond_t'({1'b1, funct3[0], funct3[1]});
 	       end
 	       { 7'b000_0111, 3'b1?1 }: if (WITH_Zicond) begin
 		  ctl.unit = ALUSRC_ZICOND;

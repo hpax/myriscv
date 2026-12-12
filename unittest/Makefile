@@ -41,12 +41,17 @@ run-$(1): build-$(1)
 	for input in $(1)/tests/*.in; do \
 		output="$$$${input%.in}.out"; \
 		echo "Running $$$$input"; \
+		rm -f "$$$$output"; \
 		$(VSIM) -c -modelsimini $(1)/modelsim.ini -t 1ps \
 			-L altera_ver -L lpm_ver -L sgate_ver -L altera_mf_ver \
 			-L altera_lnsim_ver -L cycloneive_ver -L work bench \
 			-ginfile=$$$$(realpath "$$$$input") \
 			-goutfile=$$$$(realpath "$$$$output") \
 			-do "run -all; quit -f"; \
+		test -s "$$$$output" || { echo "No output: $$$$input" >&2; exit 1; }; \
+		if grep -n ' FAIL$$$$' "$$$$output"; then \
+			echo "FAIL: $$$$input" >&2; exit 1; \
+		fi; \
 	done
 
 $(1)/work/.build-stamp: $(IP_SRCS) $(RTL_SRCS) $(1)/top.sv $(1)/bench.sv \
