@@ -96,7 +96,7 @@ __start:
 	lw a2,12(a3)
 	assert_eq a2,0x12345678
 
-#if MYRISCV_WITH_Zmmul
+#if WITH_Zmmul
 	li a0,0x80000000
 	li a1,2
 	mul a2,a0,a1
@@ -108,7 +108,7 @@ __start:
 	mulhu a2,a0,a1
 	assert_eq a2,1
 #endif
-#if MYRISCV_CTR_TIME_WIDTH || MYRISCV_CTR_CYCLE_WIDTH
+#if CTR_TIME_WIDTH || CTR_CYCLE_WIDTH
 	rdcycle a0
 	rdcycle a1
 	bltu a1,a0,.Lfail

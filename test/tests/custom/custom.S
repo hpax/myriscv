@@ -41,7 +41,7 @@ __start:
 	assert_eq a2,1
 #endif
 
-#if MYRISCV_WITH_cmpand
+#if WITH_Xpaicmpand
 	li a0,0xf0
 	li a1,0x0f
 	pa.baeqz a0,a1,1f
@@ -50,7 +50,7 @@ __start:
 	pa.baeqz a0,a1,.Lfail
 #endif
 
-#if MYRISCV_WITH_extr
+#if WITH_Xpabextr
 	li a0,0x12345678
 	pa.extrui a2,a0,8,8
 	assert_eq a2,0x56
@@ -64,17 +64,17 @@ __start:
 	assert_eq a2,0x56
 #endif
 
-#if MYRISCV_WITH_extn
+#if WITH_Xpabextn
 	li a0,0x12345678
-	zexti a2,a0,8
+	pa.zexti a2,a0,8
 	assert_eq a2,0x78
 	li a0,0x12345680
-	sexti a2,a0,8
+	pa.sexti a2,a0,8
 	assert_eq a2,0xffffff80
 	li a1,16
 	pa.zext a2,a0,a1
 	assert_eq a2,0x5680
-	sext a2,a0,a1
+	pa.sext a2,a0,a1
 	assert_eq a2,0x5680
 #endif
 

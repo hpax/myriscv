@@ -4,7 +4,7 @@
 	.section ".text.hot","ax"
 	.globl __start
 __start:
-#if MYRISCV_WITH_Zba
+#if WITH_Zba
 	li a0,3
 	li a1,10
 	sh1add a2,a0,a1
@@ -13,7 +13,7 @@ __start:
 	assert_eq a2,22
 	sh3add a2,a0,a1
 	assert_eq a2,34
-#if MYRISCV_WITH_Zbasub
+#if WITH_Xpabshsub
 	pa.sh1sub a2,a1,a0
 	assert_eq a2,17
 	pa.sh2sub a2,a1,a0
@@ -22,7 +22,7 @@ __start:
 	assert_eq a2,77
 #endif
 #endif
-#if MYRISCV_WITH_Zbb
+#if WITH_Zbb
 	li a0,0xf0f0
 	li a1,0x0ff0
 	andn a2,a0,a1
@@ -41,6 +41,16 @@ __start:
 	assert_eq a2,1
 	maxu a2,a0,a1
 	assert_eq a2,-1
+	li a0,2
+	li a1,8
+	minu a2,a0,a1
+	assert_eq a2,2
+	max a2,a0,a1
+	assert_eq a2,8
+	minu a2,a1,a0
+	assert_eq a2,2
+	max a2,a1,a0
+	assert_eq a2,8
 	li a0,0x80000001
 	li a1,1
 	rol a2,a0,a1
@@ -55,7 +65,7 @@ __start:
 	li a0,0x11223344
 	rev8 a2,a0
 	assert_eq a2,0x44332211
-#if MYRISCV_WITH_bitcnt
+#if WITH_bitcnt
 	li a0,0x10
 	clz a2,a0
 	assert_eq a2,27
@@ -72,11 +82,11 @@ __start:
 	sext.h a2,a0
 	assert_eq a2,0xffff8000
 	li a0,0xffff8000
-	pa.zext.h a2,a0
+	zext.h a2,a0
 	assert_eq a2,0x8000
 #endif
 
-#if MYRISCV_WITH_Zbs
+#if WITH_Zbs
 	li a0,0
 	li a1,31
 	bset a2,a0,a1
@@ -100,17 +110,17 @@ __start:
 	assert_eq a2,1
 #endif
 
-#if MYRISCV_WITH_Zicond
+#if WITH_Zicond
 	li a0,0x12345678
 	czero.eqz a2,a0,zero
-	assert_eq a2,0x12345678
+	assert_eq a2,0
 	li a1,1
 	czero.eqz a2,a0,a1
-	assert_eq a2,0
-	czero.nez a2,a0,zero
-	assert_eq a2,0
-	czero.nez a2,a0,a1
 	assert_eq a2,0x12345678
+	czero.nez a2,a0,zero
+	assert_eq a2,0x12345678
+	czero.nez a2,a0,a1
+	assert_eq a2,0
 #endif
 	finish TEST_PASS
 .Lfail:
