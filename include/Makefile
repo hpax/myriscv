@@ -30,7 +30,7 @@ PREQS = ../rtl/params.vh
 RTLREQS = $(patsubst %,../rtl/%,riscv.sv types.sv functions.sv)
 
 $(PREQS) &: params.sv
-	$(MAKE) -C ../rtl $(PREQS)
+	$(MAKE) -C ../rtl $(patsubst ../rtl/%,%,$(PREQS))
 
 build/dumpparams.sv: params.sv $(PTOOL) $(PREQS) | build
 	$(PERL) $(PTOOL) -dump -I myriscv.vh -guard MYRISCV_PARAMS_H $< > $@
