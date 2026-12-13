@@ -4,6 +4,52 @@
 	.section ".text.hot","ax"
 	.globl __start
 __start:
+#if WITH_Zilx
+	li a0,0x40000000
+	li a2,0x7ffe8011
+	sw a2,0(a0)
+	li a2,0x22998144
+	sw a2,4(a0)
+	cbo.flush (a0)
+	addi a0,a0,4
+	cbo.flush (a0)
+	la a0,indexed_data
+	li s1,2
+.Lindexed_loads:
+	li a1,1
+	lxw a2,(a0),a1
+	assert_eq a2,0x447ffe80
+	lxsw a2,(a0),a1
+	assert_eq a2,0x22998144
+	lxh a2,(a0),a1
+	assert_eq a2,0xfffffe80
+	lxsh a2,(a0),a1
+	assert_eq a2,0x00007ffe
+	lxhu a2,(a0),a1
+	assert_eq a2,0x0000fe80
+	lxshu a2,(a0),a1
+	assert_eq a2,0x00007ffe
+	lxsb a2,(a0),a1
+	assert_eq a2,0xffffff80
+	lxsbu a2,(a0),a1
+	assert_eq a2,0x80
+
+	li a1,2
+	lxh a2,(a0),a1
+	assert_eq a2,0x00007ffe
+	lxsh a2,(a0),a1
+	assert_eq a2,0xffff8144
+	lxhu a2,(a0),a1
+	assert_eq a2,0x00007ffe
+	lxshu a2,(a0),a1
+	assert_eq a2,0x00008144
+	addi s1,s1,-1
+	beqz s1,1f
+	li a0,0x40000000
+	j .Lindexed_loads
+1:
+#endif
+
 	la a0,data
 	li a1,0x11223344
 	sw a1,0(a0)
@@ -186,6 +232,10 @@ __start:
 	.balign 4
 data:
 	.word 0, 0, 0
+
+	.balign 4
+indexed_data:
+	.byte 0x11, 0x80, 0xfe, 0x7f, 0x44, 0x81, 0x99, 0x22
 
 	.balign 4
 copy_src:
