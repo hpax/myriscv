@@ -4,6 +4,59 @@
 	.section ".text.hot","ax"
 	.globl __start
 __start:
+	la a0,.Lhalfword_ptr
+	la t0,.Lhalfword_target
+	sh t0,1(a0)
+	sh t0,3(a0)
+	lhu t0,1(a0)
+	lbu t1,0(t0)
+	assert_eq t1,0x5a
+	lhu t0,3(a0)
+	lbu t1,0(t0)
+	assert_eq t1,0x5a
+	lh t0,3(a0)
+	lw t1,0(t0)
+	assert_eq t1,0x1234565a
+
+	la a0,.Lhalfwords
+	li s0,2
+.Lhalfword_loads:
+	lh a6,1(a0)
+	lw t1,4(a0)
+	assert_eq a6,0xffff8234
+	assert_eq t1,0x66778899
+	lhu a6,1(a0)
+	lbu t1,4(a0)
+	assert_eq a6,0x8234
+	assert_eq t1,0x99
+	lh a6,3(a0)
+	lw t1,4(a0)
+	assert_eq a6,0xffff9956
+	assert_eq t1,0x66778899
+	lhu a6,3(a0)
+	lh t1,4(a0)
+	assert_eq a6,0x9956
+	assert_eq t1,0xffff8899
+	lh a6,3(a0)
+	lw a6,4(a0)
+	assert_eq a6,0x66778899
+	lhu a6,3(a0)
+	addi t1,a6,1
+	assert_eq a6,0x9956
+	assert_eq t1,0x9957
+	addi s0,s0,-1
+	beqz s0,1f
+	li a0,0x40000100
+	li t0,0x56823412
+	sw t0,0(a0)
+	li t0,0x66778899
+	sw t0,4(a0)
+	cbo.flush (a0)
+	addi a0,a0,4
+	cbo.flush (a0)
+	addi a0,a0,-4
+	j .Lhalfword_loads
+1:
 	la a2, .Lhex
 	la a4, .Lresult
 	li a5, 0x10ee
@@ -44,6 +97,13 @@ __start:
 .Lfail:
 	finish TEST_FAIL
 
+	.section ".rodata.hot","a"
+	.balign 4
+.Lhalfword_target:
+	.word 0x1234565a
+.Lhalfwords:
+	.byte 0x12,0x34,0x82,0x56,0x99,0x88,0x77,0x66
+
 	.section ".rodata","a"
 	.balign 4
 	.byte 0, 0
@@ -52,5 +112,7 @@ __start:
 
 	.section ".bss.hot","aw",@nobits
 	.balign 4
+.Lhalfword_ptr:
+	.space 8
 .Lresult:
 	.space 4

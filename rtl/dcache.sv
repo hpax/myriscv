@@ -242,6 +242,11 @@ module dcache_real
                           lookup_tag == lookup_addr_tag);
    wire                 cbo_match = lookup_car ? lookup_line_valid :
                          lookup_match;
+   // A lookup queued behind an unfinished cache operation belongs to E;
+   // D may already be presenting the following load. Still allow the bus
+   // wrapper to discard it by withdrawing both valid and hold for a split.
+   wire                 lookup_pending = lookup_valid && state != S_IDLE &&
+                         (lookup_valid_i || lookup_hold_i);
    // A live request without a D-stage lookup holds dbus stable while the
    // synchronous RAM read below prepares a replacement lookup record.
    wire                 replay_lookup = state == S_IDLE && !dma_pause && dbus.valid &&
@@ -366,7 +371,7 @@ module dcache_real
    always_comb begin
       ram_read_hold = !clken ||
                       (dma_state != DMA_READ && !replay_lookup &&
-                       (lookup_hold_i ||
+                       (lookup_pending || lookup_hold_i ||
                         (!lookup_valid_i &&
                          !(dbus.valid && dbus_cacheable && state == S_IDLE))));
    end
@@ -466,6 +471,8 @@ module dcache_real
          lookup_cbo <= dbus.cbo;
          lookup_wrq <= dbus.wrq;
          read_bypass <= cache_write && cache_write_row == dbus_row;
+      end else if (lookup_pending) begin
+         read_bypass <= cache_write && cache_write_row == lookup_row;
       end else if (lookup_valid_i) begin
          lookup_a <= lookup_a_i;
          lookup_valid <= rst_n;
