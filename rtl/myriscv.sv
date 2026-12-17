@@ -64,6 +64,7 @@ module myriscv #(`CONFIG) (
    wire [31:0]		     dcache_lookup_a;
    wire			     dcache_lookup_valid;
    wire			     dcache_lookup_hold;
+   wire			     dcache_split_next;
    wire			     d_advance;
    cbo_t		     dcache_lookup_cbo;
    wire			     dcache_lookup_wrq;
@@ -96,8 +97,10 @@ module myriscv #(`CONFIG) (
    reg dbus_mem_early;
    reg [31:0] dbus_mem_early_data;
    // A split transfer can request its second word while the first
-   // response is buffered. Discard the old lookup so it is replayed.
+   // response is returned or buffered. Discard the old lookup so the
+   // continuation is replayed.
    wire dbus_mem_early_next = dbus_mem_early & dbus_mem_sel;
+   wire dcache_lookup_discard = dbus_mem_early_next | dcache_split_next;
    assign dbus_mem.valid = dbus_mem_sel & ~dbus_mem_early;
    assign dbus_mem.wdata = dbus.wdata;
    assign dbus_mem.wrq = dbus.wrq;
@@ -232,8 +235,8 @@ module myriscv #(`CONFIG) (
 	    .dbus (dbus_mem),
 
 	    .lookup_a_i     (dcache_lookup_a),
-	    .lookup_valid_i (dcache_lookup_valid & ~dbus_mem_early_next),
-	    .lookup_hold_i  (dcache_lookup_hold & ~dbus_mem_early_next),
+	    .lookup_valid_i (dcache_lookup_valid & ~dcache_lookup_discard),
+	    .lookup_hold_i  (dcache_lookup_hold & ~dcache_lookup_discard),
 	    .lookup_cbo_i   (dcache_lookup_cbo),
 	    .lookup_wrq_i   (dcache_lookup_wrq),
 
@@ -541,6 +544,7 @@ module myriscv #(`CONFIG) (
      .dcache_lookup_a	(dcache_lookup_a),
      .dcache_lookup_valid (dcache_lookup_valid),
      .dcache_lookup_hold (dcache_lookup_hold),
+     .dcache_split_next (dcache_split_next),
      .dcache_lookup_cbo (dcache_lookup_cbo),
      .dcache_lookup_wrq (dcache_lookup_wrq),
 

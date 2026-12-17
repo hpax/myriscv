@@ -4,6 +4,12 @@
 	.section ".text.hot","ax"
 	.globl __start
 __start:
+	la a0,.Lreported_data
+	lh a1,3(a0)
+	lw a0,8(a0)
+	assert_eq a1,0x3530
+	assert_eq a0,4
+
 	la a0,.Lhalfword_ptr
 	la t0,.Lhalfword_target
 	sh t0,1(a0)
@@ -105,6 +111,10 @@ __start:
 	.byte 0x12,0x34,0x82,0x56,0x99,0x88,0x77,0x66
 
 	.section ".rodata","a"
+	.balign 4
+.Lreported_data:
+	.byte 0,0,0,'0','5',0,0,0
+	.word 4
 	.balign 4
 	.byte 0, 0
 .Lhex:

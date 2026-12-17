@@ -64,6 +64,7 @@ module backend #(`CONFIG)
  output logic [31:0]	   dcache_lookup_a,
  output logic		   dcache_lookup_valid,
  output logic		   dcache_lookup_hold,
+ output			   dcache_split_next, // M-to-cache split bypass
  output			   cbo_t dcache_lookup_cbo,
  output logic		   dcache_lookup_wrq,
 
@@ -1126,6 +1127,7 @@ module backend #(`CONFIG)
      );
 
    assign m_busy = ldst_busy;
+   assign dcache_split_next = ldst_dout_valid && !ldst_dout_last;
    assign m_retired = m_valid_i && m_op.itype == INSN_LD &&
 		      ldst_dout_last && !m_stall;
 

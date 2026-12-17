@@ -30,7 +30,8 @@ module backend_irq_test;
       .m_valid_i (1'b0), .m_stall (1'b0), .m_op ('0),
       .m_valid_o (), .m_busy (), .m_retired (),
       .ctr_time (64'b0), .ctr_cycle (64'b0), .ctr_instret (64'b0),
-      .rng ('0), .rng_full (), .e_dout (), .m_din (), .dbus (dbus)
+      .rng ('0), .rng_full (), .e_dout (), .m_din (),
+      .dcache_split_next (), .dbus (dbus)
    );
 
    task automatic tick;
