@@ -67,11 +67,12 @@ module predict_branch #(`CONFIG)
    input [31:0]	     f2_insn,
    input	     f2_is_16,
    input	     f2_valid,
-   input             f1_advance,
-   input             f2_advance,
+   input	     f1_advance,
+   input	     f2_advance,
    input [31:0]	     f2_pc,
    input	     d_pred_t d_pred,
    output reg	     br_take,
+   output reg [31:0] pred_pc,	// == next_pc if br_take == 1
    output reg [31:0] next_pc,
    output	     retstack_t d_retstack
    );
@@ -115,7 +116,6 @@ module predict_branch #(`CONFIG)
    logic take;
    logic [31:0]	succ_pc;
    logic [31:0]	ret_pc;
-   logic [31:0]	pred_pc;
    logic [31:0]	lui_addr;
    logic [31:0]	lui_addr_q;
 
@@ -366,6 +366,7 @@ module fetch #(`CONFIG)
    endfunction
 
    wire [31:0]	     next_pc;
+   wire [31:0]	     pred_pc;	// == next_pc if br_take == 1
    reg [15:0]	     pref_16;	// Prefetched upper halfword
    reg		     pref_valid;
 
@@ -395,6 +396,7 @@ module fetch #(`CONFIG)
       .f2_pc	    (f2_pc),
       .d_pred       (d_pred),
       .br_take	    (br_take),
+      .pred_pc	    (pred_pc),
       .next_pc	    (next_pc),
       .d_retstack   (d_retstack)
    );
@@ -446,7 +448,8 @@ module fetch #(`CONFIG)
    // Are we actually reading?
    assign ibus.valid = rst_n & ~restart;
 
-   reg [31:0] ibus_a_q;
+   reg [31:0] ibus_a_q;		// The previous value of ibus.a
+   reg [31:0] ibus_a_next_q;	// The fetch datum after ibus_a_q
 
    // Advance ibus.a if and only if the input was accepted.
    // Unless this is a predicted branch, always advance to the next
@@ -454,11 +457,13 @@ module fetch #(`CONFIG)
    assign f1_advance = f2_have_data & ~f_stalled & ~(pref_valid & f2_is_16);
 
    always_comb
-     if (br_take && f2_advance) begin
-	ibus.a = next_pc & PC_MASK;
-	ibus.a[1:0] = 2'b00;	// Meaningless bits
-     end else begin
-	ibus.a = f1_advance ? add_pc(ibus_a_q, 32'd4) : ibus_a_q;
+     begin
+	if (br_take && f2_advance) begin
+	   ibus.a = pred_pc & PC_MASK;
+	end else begin
+	   ibus.a = f1_advance ? ibus_a_next_q : ibus_a_q;
+	end
+	ibus.a[1:0] = 2'b00;	// Meaningless bits, force them to zero
      end
 
    // Early register file decode; this should be possible to do
@@ -485,6 +490,7 @@ module fetch #(`CONFIG)
 	  d_pc	       <= RESET_PC & PC_MASK;
 	  f2_pc        <= RESET_PC & PC_MASK;
 	  ibus_a_q     <= RESET_PC & PC_MASK;
+	  ibus_a_next_q <= add_pc(RESET_PC & PC_MASK, 3'd4);
 	  d_valid_i    <= 1'b0;
 	  d_insn       <= INVALID_INSN;
 	  d_mcontext.m <= CTX_MACHINE;
@@ -500,6 +506,7 @@ module fetch #(`CONFIG)
 	       d_pc	    <= restart_pc & PC_MASK;
 	       f2_pc	    <= restart_pc & PC_MASK;
 	       ibus_a_q     <= restart_pc & PC_MASK;
+	       ibus_a_next_q <= add_pc(restart_pc & PC_MASK, 3'd4);
 	       d_valid_i    <= 1'b0;
 	       d_insn	    <= INVALID_INSN;
 	       d_mcontext.m <= restart_mcontext.m & CTX_MASK;
@@ -510,8 +517,9 @@ module fetch #(`CONFIG)
 	    end
 	  else
 	    begin
-	       ibus_valid_q	<= ibus.valid;
-	       ibus_a_q         <= ibus.a;
+	       ibus_valid_q  <= ibus.valid;
+	       ibus_a_q      <= ibus.a;
+	       ibus_a_next_q <= add_pc(ibus.a, 3'd4);
 
 	       if (f2_have_data && !f_stalled) begin
 		  pref_16    <= iword[31:16];
