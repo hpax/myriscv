@@ -887,6 +887,9 @@ module backend #(`CONFIG)
    // Hold interrupts with step is armed
    assign	e_dbg_hold = e_step | (e_dret & dcsr.step);
 
+   dcsr_t       dcsr_wval;
+   assign dcsr_wval = dcsr_val(e_csr_wval, WITH_debug);
+
    always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	e_haltreq	<= 1'b0;
@@ -900,8 +903,6 @@ module backend #(`CONFIG)
 	else if (e_dret)
 	  e_debugging	<= 1'b0;
 	else if (csrw_dcsr) begin
-	   dcsr_t dcsr_wval;
-	   dcsr_wval = dcsr_val(e_csr_wval, WITH_debug);
 	   e_debugging   <= dcsr_wval.debugging;
 	end
 
@@ -1027,7 +1028,7 @@ module backend #(`CONFIG)
 	   dcsr.cause	 <= m_mcause[5:0];
 	   dcsr.mcontext <= m_dcontext & CTX_MASK;
 	end else if (csrw_dcsr) begin
-	   dcsr		 <= dcsr_val(e_csr_wval, WITH_debug);
+	   dcsr		 <= dcsr_wval;
 	end
 
 	if (m_xcpt)
