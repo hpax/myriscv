@@ -46,8 +46,13 @@ module ldst #(`CONFIG) (
    // Select the next request beat in the current response cycle.
    reg			      upper_word;
 
-   // Hold output address while busy; also increments for the second word.
+   // Set if the address in latched_next_a is in the write-combinable range
+   reg			      combinable;
+
+   // Hold output address while busy. latched_next_a is used for
+   // the upper word of a split access.
    reg [31:0]		      latched_a;
+   reg [31:0]		      latched_next_a;
    reg			      dbus_valid_q;
    reg			      upper_word_q;
 
@@ -65,7 +70,7 @@ module ldst #(`CONFIG) (
    cbo_t		      memop_cbo_q;
 
    assign dbus.a	= use_latched ?
-			  latched_a + {upper_word, 2'b00} : addr;
+			  (upper_word ? latched_next_a : latched_a) : addr;
    assign dbus.valid	= rst_n &
 			  (dbus_valid_q ? (~dbus.ready | upper_word) : valid);
    assign dbus.wrq      = use_latched ? memop_st_q : memop_st;
@@ -75,10 +80,10 @@ module ldst #(`CONFIG) (
    // fragment of the following store. The pipeline holds the following
    // store in E while the first one completes, so its lower fragment is
    // available here before the upper fragment is accepted.
-   wire write_combine = use_latched && upper_word && memop_st_q &&
-			valid && memop_st && !cbo_valid(memop_cbo) &&
-			(latched_a[31:2] + 1'b1 == addr[31:2]) &&
-			({ latched_a[31:2] + 1'b1, 2'b00 } < uc_base);
+   wire write_combine =
+	use_latched && upper_word && memop_st_q &&
+	valid && memop_st && !cbo_valid(memop_cbo) && combinable &&
+	latched_next_a[31:2] == addr[31:2];
    always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
 	dbus_valid_q	  <= 1'b0;
@@ -121,20 +126,28 @@ module ldst #(`CONFIG) (
    assign busy	     = (dbus_valid_q & (~dbus.ready |
 			(misaligned_q & ~upper_word_q))) |
 		       (dbus_valid_q & dbus.ready & valid);
+
    assign upper_word = dout_valid ? misaligned_q & ~upper_word_q : upper_word_q;
 
    always_ff @(negedge rst_n or posedge clk)
      if (~rst_n)
        upper_word_q <= 1'b0;
      else if (clken)
-       upper_word_q <= dbus_valid_q & upper_word;
+       upper_word_q	 <= dbus_valid_q & upper_word;
 
+   // Address of an upper word, if any
+   wire [31:0] next_addr  = addr + 3'd4;
    always_ff @(negedge rst_n or posedge clk)
      if (~rst_n) begin
-	latched_a    <= 'bx;
+	latched_a      <= 'bx;
+	latched_next_a <= 'bx;
+	combinable     <= 1'b0;
      end else if (clken) begin
-	if (~busy)
-	  latched_a <= addr;
+	if (~busy) begin
+	   latched_a	  <= addr;
+	   latched_next_a <= next_addr;
+	   combinable     <= next_addr < uc_base;
+	end
      end
 
    // Bytemask for the bus, upper and lower word
