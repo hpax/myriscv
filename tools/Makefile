@@ -10,7 +10,7 @@ cmakegen   := $(shell if command -v $(NINJA) >/dev/null; then \
 CMAKEFLAGS  = -G '$(cmakegen)'
 
 llvm_config = \
-	-DCMAKE_BUILD_TYPE='RelWithDebInfo' \
+	-DCMAKE_BUILD_TYPE='Release' \
 	-DCMAKE_INSTALL_PREFIX='$(abspath llvm)' \
 	-DLLVM_DEFAULT_TARGET_TRIPLE="$(riscv_tuple)" \
 	-DLLVM_ENABLE_ASSERTIONS=ON \
@@ -19,7 +19,6 @@ llvm_config = \
 	-DLLVM_TARGETS_TO_BUILD='RISCV;Native' \
 	-DLLVM_BUILD_TOOLS=ON \
 	-DLLVM_BUILD_TESTS=ON \
-	-DLLVM_USE_SPLIT_DWARF=ON \
 	-DLLVM_INSTALL_BINUTILS_SYMLINKS=ON \
 	-DBUILD_SHARED_LIBS=ON \
 	-DCOMPILER_RT_BUILD_BUILTINS=ON \
