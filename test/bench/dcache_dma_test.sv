@@ -20,6 +20,7 @@ module dcache_dma_test;
    logic prepare, valid, swrq;
    logic [31:0] lookup_a;
    logic lookup_valid, lookup_hold, lookup_wrq;
+   logic [1:0] lookup_cbo;
    logic [11:0] sa;
    logic [31:0] swdata;
    logic [3:0] swbe;
@@ -38,7 +39,7 @@ module dcache_dma_test;
    dcache_real #(.ram_size_bits(12), .size_bits(4), .WITH_DMA_SNOOP(1)) dut (
       .rst_n(rst_n), .clk(clk), .clken(clken), .dbus(dbus),
       .lookup_a_i(lookup_a), .lookup_valid_i(lookup_valid), .lookup_hold_i(lookup_hold),
-      .lookup_cbo_i('0), .lookup_wrq_i(lookup_wrq),
+      .lookup_cbo_i(lookup_cbo), .lookup_wrq_i(lookup_wrq),
       .dma(dma), .dmem(dmem)
    );
 
@@ -204,7 +205,7 @@ module dcache_dma_test;
    initial begin
       prepare = 0; valid = 0; swrq = 0; sa = 0; swdata = 0; swbe = 0;
       dbus.valid = 0; dbus.a = 0; wrq = 0; wdata = 0; wbe = 0; cbo = 0;
-      lookup_a = 0; lookup_valid = 0; lookup_hold = 0; lookup_wrq = 0;
+      lookup_a = 0; lookup_valid = 0; lookup_hold = 0; lookup_wrq = 0; lookup_cbo = 0;
       mem_hold = 0;
       mem_busy = 0;
       stub_prepare = 0; stub_valid = 0;
@@ -535,6 +536,19 @@ module dcache_dma_test;
       lookup_valid = 0;
       @(negedge clk);
 
+      // Displacing a held row must cause a replay rather than a false hit.
+      @(negedge clk);
+      lookup_a = 32'h40000080; lookup_valid = 1; lookup_wrq = 0;
+      @(negedge clk);
+      lookup_valid = 0; lookup_hold = 1; lookup_a = 32'h40000084;
+      repeat (2) @(negedge clk);
+      dbus.a = 32'h40000080; dbus.valid = 1; wrq = 0;
+      #1;
+      while (dbus.ready !== 1'b1) @(negedge clk);
+      check(dbus.rdata === 32'h12cc56aa, "replayed held lookup returned wrong row");
+      dbus.valid = 0; lookup_hold = 0;
+      @(negedge clk);
+
       cpu(0, 32'h40000080, 0, 0, 2'b10, result);
       repeat (12) @(negedge clk);
       check(last_write_wbe === 4'b0101, "pipelined dirty mask was lost");
@@ -640,6 +654,55 @@ module dcache_dma_test;
       repeat (12) @(negedge clk);
       check(last_write_wbe === 4'b0101, "same-row stores lost dirty bytes");
       check(memory[44] === 32'h12cd56ef, "same-row stores lost clean bytes");
+
+      // An advancing lookup takes precedence over hold, including its tag.
+      memory[52] = 32'h87654321;
+      @(negedge clk);
+      lookup_a = 32'h400000b0; lookup_valid = 1; lookup_wrq = 0;
+      @(negedge clk);
+      lookup_a = 32'h400000d0; lookup_hold = 1;
+      @(negedge clk);
+      dbus.a = 32'h400000d0; dbus.valid = 1; wrq = 0; cbo = 0;
+      lookup_valid = 0;
+      #1;
+      while (dbus.ready !== 1'b1) @(negedge clk);
+      check(dbus.rdata === 32'h87654321, "lookup hold retained the old tag");
+      dbus.valid = 0; lookup_hold = 0;
+      @(negedge clk);
+
+      memory[56] = 32'h11223344;
+      memory[57] = 32'h55667788;
+      cpu(0, 32'h400000e0, 0, 0, 0, result);
+      cpu(0, 32'h400000e4, 0, 0, 0, result);
+      @(negedge clk);
+      lookup_a = 32'h400000e0; lookup_valid = 1; lookup_wrq = 1;
+      @(negedge clk);
+      lookup_valid = 0; lookup_hold = 1; lookup_a = 'x;
+      repeat (2) @(negedge clk);
+      dbus.a = 32'h400000e0; dbus.valid = 1; wrq = 1;
+      wdata = 32'h0000aa00; wbe = 4'b0010;
+      #1;
+      while (dbus.ready !== 1'b1) @(negedge clk);
+      dbus.valid = 0; lookup_hold = 0;
+      @(negedge clk);
+      cpu(0, 32'h400000e0, 0, 0, 0, result);
+      check(result === 32'h1122aa44, "replayed partial store changed the wrong row");
+      cpu(0, 32'h400000e4, 0, 0, 0, result);
+      check(result === 32'h55667788, "replayed partial store corrupted another row");
+
+      @(negedge clk);
+      lookup_a = 32'h400000e0; lookup_valid = 1;
+      lookup_wrq = 0; lookup_cbo = 2'b10;
+      @(negedge clk);
+      lookup_valid = 0; lookup_hold = 1; lookup_a = 32'h400000e4;
+      repeat (2) @(negedge clk);
+      dbus.a = 32'h400000e0; dbus.valid = 1; wrq = 0; cbo = 2'b10;
+      #1;
+      while (dbus.ready !== 1'b1) @(negedge clk);
+      dbus.valid = 0; lookup_hold = 0; lookup_cbo = 0; cbo = 0;
+      repeat (12) @(negedge clk);
+      check(memory[56] === 32'h1122aa44 && last_write_wbe === 4'b0010,
+            "replayed clean lost the dirty store");
       $display("PASS: DMA cache snoop");
       $finish;
    end

@@ -4,6 +4,23 @@
 	.section ".text.hot","ax"
 	.globl __start
 __start:
+	la s0,.Lcache_rows
+	lw a1,0(s0)
+	nop
+	nop
+	lw a2,4(s0)
+	nop
+	nop
+	lw a3,8(s0)
+	nop
+	nop
+	lw a1,0(s0)
+	lw a2,4(s0)
+	lw a3,8(s0)
+	assert_eq a1,0x11223344
+	assert_eq a2,0x55667788
+	assert_eq a3,0x12345678
+
 	la a0,.Lreported_data
 	lh a1,3(a0)
 	lw a0,8(a0)
@@ -112,6 +129,8 @@ __start:
 
 	.section ".rodata","a"
 	.balign 4
+.Lcache_rows:
+	.word 0x11223344,0x55667788,0x12345678
 .Lreported_data:
 	.byte 0,0,0,'0','5',0,0,0
 	.word 4

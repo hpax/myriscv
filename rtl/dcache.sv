@@ -155,13 +155,16 @@ module dcache_real
    cbo_t                lookup_cbo;
    logic                lookup_wrq;
    logic [row_bits-1:0] ram_read_row;
+   logic [row_bits-1:0] ram_read_row_q;
    logic                ram_read_hold;
    wire [meta_bits-1:0] tag_read;
    wire [35:0]          data_read;
-   logic                read_bypass;
-   logic                read_bypass_tag_write;
-   logic [meta_bits-1:0] read_bypass_tag;
-   logic [35:0]         read_bypass_data;
+   logic		prev_write;
+   logic		prev_write_tag_enable;
+   logic [row_bits-1:0]	prev_write_row;
+   logic [meta_bits-1:0] prev_write_tag;
+   logic [35:0]		 prev_write_data;
+   logic [3:0]		 prev_write_wbe;
 
    // Writes are scheduled after accepting a dbus transaction and applied by
    // the cache arrays' write port on the following rising edge.
@@ -220,19 +223,28 @@ module dcache_real
    wire                 lookup_car = lookup_a[car_bit];
    wire [tag_bits-1:0]  lookup_addr_tag =
                          lookup_a[ram_size_bits-1:size_bits];
+   wire			prev_bypass_hit = prev_write && (prev_write_row == lookup_row);
+   logic [35:0]		prev_merged_data;
+   always_comb begin
+      prev_merged_data = data_read;
+      for (int i = 0; i < 4; i++)
+	if (prev_write_wbe[i])
+	  prev_merged_data[i*9 +: 9] = prev_write_data[i*9 +: 9];
+   end
+
    // A data write need not collide with a tag RAM read.
    wire [meta_bits-1:0] lookup_meta =
                          (cache_write && cache_write_tag_enable &&
                           cache_write_row == lookup_row) ?
                          cache_write_tag :
-                         (read_bypass && read_bypass_tag_write) ?
-                         read_bypass_tag : tag_read;
+                         (prev_bypass_hit && prev_write_tag_enable) ?
+                         prev_write_tag : tag_read;
    wire [tag_bits-1:0]  lookup_tag = lookup_meta[tag_bits-1:0];
    wire                 lookup_line_valid = lookup_meta[tag_bits];
    wire [35:0]          lookup_word =
                          (cache_write && cache_write_row == lookup_row) ?
                          cache_write_data :
-                         read_bypass ? read_bypass_data : data_read;
+                         prev_bypass_hit ? prev_merged_data : data_read;
    wire [3:0]           lookup_dirty = dirty_bytes(lookup_word);
    wire [31:0]          lookup_data = data_bytes(lookup_word);
    wire                 lookup_cbo_valid = cbo_valid(lookup_cbo);
@@ -242,6 +254,11 @@ module dcache_real
                           lookup_tag == lookup_addr_tag);
    wire                 cbo_match = lookup_car ? lookup_line_valid :
                          lookup_match;
+   // A speculative RAM read may have displaced a held lookup, or a lookup
+   // accepted during miss completion may not have reached the RAM yet.
+   // Case equality keeps unknown speculative rows from propagating into ready.
+   wire                 lookup_prepared = lookup_valid &&
+                         (ram_read_row_q === lookup_row);
    // A lookup queued behind an unfinished cache operation belongs to E;
    // D may already be presenting the following load. Still allow the bus
    // wrapper to discard it by withdrawing both valid and hold for a split.
@@ -250,7 +267,7 @@ module dcache_real
    // A live request without a D-stage lookup holds dbus stable while the
    // synchronous RAM read below prepares a replacement lookup record.
    wire                 replay_lookup = state == S_IDLE && !dma_pause && dbus.valid &&
-                                        dbus_cacheable && !lookup_valid;
+                                        dbus_cacheable && !lookup_prepared;
    logic [31:0]         replay_wdata;
    logic [3:0]          replay_wbe;
    wire                 request_valid = dbus.valid || replay_valid;
@@ -309,7 +326,7 @@ module dcache_real
       start_writeback = 1'b0;
       start_fill = 1'b0;
 
-      if (lookup_valid && state == S_IDLE) begin
+      if (lookup_prepared && state == S_IDLE) begin
          if (lookup_cbo_valid) begin
             start_writeback = cbo_match && (|lookup_dirty) &&
                               (lookup_cbo == CBO_CLEAN ||
@@ -332,7 +349,7 @@ module dcache_real
       else if (state == S_FILL)
         dbus.ready = pending_wrq && dmem.ready;
       else if (state == S_IDLE)
-        dbus.ready = lookup_valid &&
+        dbus.ready = lookup_prepared &&
                      (lookup_cbo_valid ||
                       (!start_writeback && !start_fill && lookup_match));
       else
@@ -359,22 +376,34 @@ module dcache_real
    end
 
    always_comb begin
-      ram_read_row = dbus_row;
-      if (!replay_lookup && !lookup_hold_i && lookup_valid_i)
-        ram_read_row = lookup_a_i[size_bits-1:2];
       if (dma_state == DMA_READ)
         ram_read_row = dma_row_q;
+      else if (state == S_IDLE && !replay_lookup)
+	// Speculatively address the M9K with the D-stage AGU output while idle.
+	// Removing lookup_valid_i and lookup_hold_i breaks the tag_mem ->
+	// dbus.ready -> d_advance/d_src_hold -> M9K address loop.
+	ram_read_row = lookup_a_i[size_bits-1:2];
+      else
+	ram_read_row = dbus_row;
    end
 
    // A DMA read displaces the CPU row, but also invalidates its lookup.
    // An unprepared request, including a split continuation, is replayed.
    always_comb begin
-      ram_read_hold = !clken ||
-                      (dma_state != DMA_READ && !replay_lookup &&
-                       (lookup_pending || lookup_hold_i ||
-                        (!lookup_valid_i &&
-                         !(dbus.valid && dbus_cacheable && state == S_IDLE))));
+      if (!clken)
+	ram_read_hold = 1'b1;
+      else if (dma_state == DMA_READ || replay_lookup || state == S_IDLE)
+	// Never stall the M9K address register in S_IDLE: if E stalls/misses,
+	// state leaves S_IDLE and lookup_pending holds lookup_a while the
+	// state machine finishes; if E hits, the speculative read is ready.
+	ram_read_hold = 1'b0;
+      else
+	ram_read_hold = lookup_pending || lookup_hold_i || !lookup_valid_i;
    end
+
+   always_ff @(posedge clk)
+     if (!ram_read_hold)
+       ram_read_row_q <= ram_read_row;
 
    // The cache arrays are true synchronous memories. The D-stage lookup
    // avoids a half-cycle path from the RAM outputs to dbus.ready.
@@ -459,48 +488,66 @@ module dcache_real
       assign dma.rdata = '0;
    end endgenerate
 
-   always_ff @(posedge clk) if (clken || !rst_n) begin
-      if (dma_pause) begin
-         lookup_valid <= 1'b0;
-         lookup_cbo <= CBO_NONE;
-         lookup_wrq <= 1'b0;
-         read_bypass <= 1'b0;
-      end else if (replay_lookup) begin
-         lookup_a <= dbus.a;
-         lookup_valid <= rst_n;
-         lookup_cbo <= dbus.cbo;
-         lookup_wrq <= dbus.wrq;
-         read_bypass <= cache_write && cache_write_row == dbus_row;
-      end else if (lookup_pending) begin
-         read_bypass <= cache_write && cache_write_row == lookup_row;
-      end else if (lookup_valid_i) begin
-         lookup_a <= lookup_a_i;
-         lookup_valid <= rst_n;
-         lookup_cbo <= lookup_cbo_i;
-         lookup_wrq <= lookup_wrq_i;
-         read_bypass <= cache_write &&
-                        cache_write_row == lookup_a_i[size_bits-1:2];
-      end else if (request_valid && state == S_IDLE &&
-                   lookup_valid) begin
-         lookup_valid <= 1'b0;
-         lookup_cbo <= CBO_NONE;
-         lookup_wrq <= 1'b0;
-         read_bypass <= 1'b0;
-      end else if (lookup_hold_i) begin
-         lookup_valid <= lookup_valid;
-         lookup_cbo <= lookup_cbo;
-         lookup_wrq <= lookup_wrq;
-         read_bypass <= cache_write && cache_write_row == lookup_row;
-      end else begin
-         lookup_valid <= 1'b0;
-         lookup_cbo <= CBO_NONE;
-         lookup_wrq <= 1'b0;
-         read_bypass <= 1'b0;
-      end
-      read_bypass_tag <= cache_write_tag;
-      read_bypass_data <= cache_write_data;
-      read_bypass_tag_write <= cache_write_tag_enable;
-   end
+   always_ff @(negedge rst_n or posedge clk)
+     if (~rst_n) begin
+	lookup_a       <= 'bx;
+     end else if (clken) begin
+	if (replay_lookup)
+	  lookup_a      <= dbus.a;
+	else if (!lookup_pending && !lookup_hold_i)
+	  lookup_a	      <= lookup_a_i;
+     end
+
+   always_ff @(negedge rst_n or posedge clk)
+     if (~rst_n) begin
+	lookup_valid 	      <= 1'b0;
+	lookup_cbo 	      <= CBO_NONE;
+	lookup_wrq 	      <= 1'b0;
+	prev_write 	      <= 1'b0;
+	prev_write_tag_enable <= 1'b0;
+	prev_write_row 	      <= 'bx;
+	prev_write_tag 	      <= 'bx;
+	prev_write_data       <= 'bx;
+	prev_write_wbe 	      <= 'b0;
+     end else if (clken) begin
+	if (dma_pause) begin
+	   lookup_valid <= 1'b0;
+	   lookup_cbo	<= CBO_NONE;
+	   lookup_wrq	<= 1'b0;
+	end else if (replay_lookup) begin
+	   lookup_valid <= 1'b1;
+	   lookup_cbo	<= dbus.cbo;
+	   lookup_wrq	<= dbus.wrq;
+	end else if (lookup_pending) begin
+	   // Hold current lookup state while stalled/servicing miss
+	end else if (lookup_valid_i && lookup_hold_i) begin
+	   // The address register was held; replay the advancing request.
+	   lookup_valid <= 1'b0;
+	end else if (lookup_valid_i) begin
+	   lookup_valid	<= 1'b1;
+	   lookup_cbo	<= lookup_cbo_i;
+	   lookup_wrq	<= lookup_wrq_i;
+	end else if (request_valid && state == S_IDLE && lookup_valid) begin
+	   lookup_valid	<= 1'b0;
+	   lookup_cbo	<= CBO_NONE;
+	   lookup_wrq	<= 1'b0;
+	end else if (lookup_hold_i) begin
+	   lookup_valid	<= lookup_valid;
+	   lookup_cbo	<= lookup_cbo;
+	   lookup_wrq	<= lookup_wrq;
+	end else begin
+	   lookup_valid	<= 1'b0;
+	   lookup_cbo	<= CBO_NONE;
+	   lookup_wrq	<= 1'b0;
+	end
+
+	prev_write	      <= cache_write;
+	prev_write_tag_enable <= cache_write_tag_enable;
+	prev_write_row	      <= cache_write_row;
+	prev_write_tag	      <= cache_write_tag;
+	prev_write_data       <= cache_write_data;
+	prev_write_wbe	      <= cache_write_wbe;
+     end
 
    always_ff @(negedge rst_n or posedge clk)
      if (!rst_n) begin
@@ -527,7 +574,7 @@ module dcache_real
 
         case (state)
           S_IDLE:
-            if (!dma_pause && request_valid && lookup_valid) begin
+            if (!dma_pause && request_valid && lookup_prepared) begin
                if (lookup_cbo_valid) begin
                   if (start_writeback) begin
                      pending <= lookup_cbo == CBO_CLEAN ?

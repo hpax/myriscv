@@ -365,9 +365,12 @@ module backend #(`CONFIG)
    logic [31:0] d_addr;
    logic [31:0] d_addr1;
    logic [31:0] d_addr2;
+   wire		d_addr_e_hazard = (d_op.addr.rs1 & d_rs1_e) |
+				  (d_op.addr.rs2 & d_rs2_e);
 
    always_comb begin
-      dcache_lookup_valid    = d_advance & insn_mem(d_op.itype);
+      dcache_lookup_valid    = d_advance & insn_mem(d_op.itype)
+				& ~d_addr_e_hazard;
       dcache_lookup_cbo	     = CBO_NONE;
       dcache_lookup_wrq	     = d_op.itype[0];
 
