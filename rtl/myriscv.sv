@@ -7,6 +7,10 @@ module myriscv #(`CONFIG) (
    input		   clk,
    input		   clken,
 
+   // stop_n = 1'b0 stops new instructions from being fetched, but
+   // allows the pipeline to drain and DMA snooping to continue.
+   input tri1		   stop_n,
+
    inout tri0 [63:0]	   ctr_time,
    output [63:0]	   ctr_cycle,
    output [63:0]	   ctr_instret,
@@ -24,7 +28,7 @@ module myriscv #(`CONFIG) (
    input tri0 [NUM_IRQS:0] irq_edge,
    input tri1 [NUM_IRQS:0] irq_intable,
    input tri1 [NUM_IRQS:0] irq_waitable,
-   output     [NUM_IRQS:0] irq_intack,
+   output [NUM_IRQS:0]	   irq_intack,
    output reg		   buserr,
 
    // Debug halt request
@@ -405,6 +409,7 @@ module myriscv #(`CONFIG) (
      .clk		(clk),
      .clken		(clken),
      .rst_n		(rst_n),
+     .stop_n            (stop_n),
 
      .restart		(f_restart),
      .restart_pc	(f_restartpc),

@@ -320,41 +320,42 @@ endmodule
 
 module fetch #(`CONFIG)
    (
-   input	     clk,
-   input	     clken,
-   input	     rst_n,
+   input		 clk,
+   input		 clken,
+   input		 rst_n,
+   input		 stop_n,
 
-   input	     restart,			  // Killed in the E stage
-   input [31:0]	     restart_pc,		  // PC to restart from
-   input	     retstack_t restart_retstack, // Retstack ptr on restart
-   input	     mcontext_t restart_mcontext, // Machine context to restart from
+   input		 restart,		      // Killed in the E stage
+   input [31:0]		 restart_pc,		      // PC to restart from
+   input		 retstack_t restart_retstack, // Retstack ptr on restart
+   input		 mcontext_t restart_mcontext, // Machine context to restart from
    bus_if.read_initiator ibus,
 
-   input	     f_stall,
+   input		 f_stall,
 
    //
    // Note: this units outputs already latched outputs to the D stage!
    //
-   output reg [31:0] d_insn,
-   output reg	     d_valid_i,
-   output reg [31:0] d_pc,
-   output	     mcontext_t d_mcontext,
-   output	     retstack_t d_retstack,
+   output reg [31:0]	 d_insn,
+   output reg		 d_valid_i,
+   output reg [31:0]	 d_pc,
+   output		 mcontext_t d_mcontext,
+   output		 retstack_t d_retstack,
    // This flag can be clear for pair of fused 16-bit instructions;
    // the decode stage needs to consider that appropriately.
-   output reg	     d_insn_16,
+   output reg		 d_insn_16,
    // Combinatorially decoded rs1 and rs2 registers for the purpose
    // of early register file access. These are *only* valid during
    // the cycle f_valid_o is asserted.
    // XXX: may need to use the addrstall feature of the regfile
    // hard RAM blocks.
-   output	     f_valid_o,
-   output	     regnum_t f_rs1,
-   output	     regnum_t f_rs2,
+   output		 f_valid_o,
+   output		 regnum_t f_rs1,
+   output		 regnum_t f_rs2,
 
    // Combinatorial inputs from the D stage for the purpose of helping
    // predicting J(AL)R
-   input	     d_pred_t d_pred
+   input		 d_pred_t d_pred
 );
 
    function automatic logic [31:0] add_pc
@@ -446,7 +447,7 @@ module fetch #(`CONFIG)
      end
 
    // Are we actually reading?
-   assign ibus.valid = rst_n & ~restart;
+   assign ibus.valid = rst_n & stop_n & ~restart;
 
    reg [31:0] ibus_a_q;		// The previous value of ibus.a
    reg [31:0] ibus_a_next_q;	// The fetch datum after ibus_a_q
@@ -517,7 +518,7 @@ module fetch #(`CONFIG)
 	    end
 	  else
 	    begin
-	       ibus_valid_q  <= ibus.valid;
+	       ibus_valid_q  <= ibus.valid & stop_n;
 	       ibus_a_q      <= ibus.a;
 	       ibus_a_next_q <= add_pc(ibus.a, 3'd4);
 
