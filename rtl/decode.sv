@@ -578,7 +578,11 @@ module decode_srcregs #(`CONFIG)
 	end
 	5'b10?_01: begin		// RVC quadrant 1.2
 	   rs1.r = { 2'b01, insn[9:7] };
-	   rs2.r = { 2'b01, insn[4:2] };
+	   // C.ZEXT.H expands to PACK rd, rs1, x0.
+	   if ({insn[13:10], insn[6:2]} == 9'b0111_11010)
+	     rs2.r = R_ZERO;
+	   else
+	     rs2.r = { 2'b01, insn[4:2] };
 	end
 	5'b11?_01: begin		// RVC quadrant 1.3 (branch)
 	   rs1.r = { 2'b01, insn[9:7] };

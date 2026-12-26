@@ -15,18 +15,25 @@ QUARTUS_DIR := ../quartus
 IP_SRCS     := $(addprefix $(QUARTUS_DIR)/, \
 	altmult18.v altmult14.v altmult18x15x2.v)
 RTL_SRCS    := $(addprefix $(RTL_DIR)/, \
-	riscv.sv types.sv functions.sv mult.sv shifter.sv alu.sv rv32c.sv)
+	riscv.sv types.sv functions.sv mult.sv shifter.sv alu.sv rv32c.sv decode.sv)
 UNITDIRS    := $(sort $(foreach vector,$(wildcard */tests/*.in), \
 	$(word 1,$(subst /, ,$(vector)))))
 
 .PHONY: all build run clean $(UNITDIRS) \
-	$(addprefix build-,$(UNITDIRS)) $(addprefix run-,$(UNITDIRS))
+	$(addprefix build-,$(UNITDIRS)) $(addprefix run-,$(UNITDIRS)) \
+	run-rv32c-srcregs
 
 all: build
 
 build: $(addprefix build-,$(UNITDIRS))
 
 run: $(addprefix run-,$(UNITDIRS))
+
+run-rv32c-srcregs: build-rv32c
+	$(VSIM) -c -modelsimini rv32c/modelsim.ini -L work bench \
+		-gsource_regs_only=1 -l rv32c/transcript \
+		-do "run -all; quit -f"
+	grep -q 'rv32c: C.ZEXT.H source registers PASS' rv32c/transcript
 
 $(RTL_DIR)/params.vh: $(RTL_DIR)/params.sv $(RTL_DIR)/params.pl
 	$(MAKE) -C $(RTL_DIR) params.vh

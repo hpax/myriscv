@@ -10,6 +10,7 @@
 module bench #(
   parameter string infile = "",
   parameter string outfile = "",
+  parameter bit source_regs_only = 1'b0,
   `CONFIG
   );
    typedef struct packed {
@@ -27,6 +28,13 @@ module bench #(
    logic [31:0] q_no_zmmul;
    logic [31:0] q_strict;
    logic [31:0] q_strict_binutils;
+   regnum_t early_rs1;
+   regnum_t early_rs2;
+
+   decode_srcregs #(`CFG) early_regs (
+     .insn ( d ), .mc ( mcontext_t'(0) ),
+     .rs1 ( early_rs1 ), .rs2 ( early_rs2 )
+     );
 
    rv32c_test #(`CFG) dut (
      .d                 ( d ),
@@ -366,29 +374,40 @@ module bench #(
       for (int code = 0; code < 65536; code++) begin
 	 d = {16'ha5a5, code[15:0]};
 	 #1ps;
-	 check(code, "default", q_default, 1'b1, WITH_Zcf, WITH_Zcd,
-	   WITH_Zcb, WITH_Zbb, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
-	 check(code, "disabled", q_disabled, 1'b0, WITH_Zcf, WITH_Zcd,
-	   WITH_Zcb, WITH_Zbb, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
-	 check(code, "no-zcf", q_no_zcf, 1'b1, 1'b0, WITH_Zcd,
-	   WITH_Zcb, WITH_Zbb, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
-	 check(code, "no-zcd", q_no_zcd, 1'b1, WITH_Zcf, 1'b0,
-	   WITH_Zcb, WITH_Zbb, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
-	 check(code, "no-zcb", q_no_zcb, 1'b1, WITH_Zcf, WITH_Zcd,
-	   1'b0, WITH_Zbb, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
-	 check(code, "no-zbb", q_no_zbb, 1'b1, WITH_Zcf, WITH_Zcd,
-	   WITH_Zcb, 1'b0, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
-	 check(code, "no-zmmul", q_no_zmmul, 1'b1, WITH_Zcf, WITH_Zcd,
-	   WITH_Zcb, WITH_Zbb, 1'b0, STRICT_UNDEFINED, 1'b0, errors);
-	 check(code, "strict", q_strict, 1'b1, WITH_Zcf, WITH_Zcd,
-	   WITH_Zcb, WITH_Zbb, WITH_Zmmul, 1'b1, 1'b0, errors);
-	 check(code, "strict-binutils", q_strict_binutils, 1'b1, WITH_Zcf,
-	   WITH_Zcd, WITH_Zcb, WITH_Zbb, WITH_Zmmul, 1'b1, 1'b1, errors);
+	 if (!source_regs_only) begin
+	    check(code, "default", q_default, 1'b1, WITH_Zcf, WITH_Zcd,
+	      WITH_Zcb, WITH_Zbb, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
+	    check(code, "disabled", q_disabled, 1'b0, WITH_Zcf, WITH_Zcd,
+	      WITH_Zcb, WITH_Zbb, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
+	    check(code, "no-zcf", q_no_zcf, 1'b1, 1'b0, WITH_Zcd,
+	      WITH_Zcb, WITH_Zbb, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
+	    check(code, "no-zcd", q_no_zcd, 1'b1, WITH_Zcf, 1'b0,
+	      WITH_Zcb, WITH_Zbb, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
+	    check(code, "no-zcb", q_no_zcb, 1'b1, WITH_Zcf, WITH_Zcd,
+	      1'b0, WITH_Zbb, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
+	    check(code, "no-zbb", q_no_zbb, 1'b1, WITH_Zcf, WITH_Zcd,
+	      WITH_Zcb, 1'b0, WITH_Zmmul, STRICT_UNDEFINED, 1'b0, errors);
+	    check(code, "no-zmmul", q_no_zmmul, 1'b1, WITH_Zcf, WITH_Zcd,
+	      WITH_Zcb, WITH_Zbb, 1'b0, STRICT_UNDEFINED, 1'b0, errors);
+	    check(code, "strict", q_strict, 1'b1, WITH_Zcf, WITH_Zcd,
+	      WITH_Zcb, WITH_Zbb, WITH_Zmmul, 1'b1, 1'b0, errors);
+	    check(code, "strict-binutils", q_strict_binutils, 1'b1, WITH_Zcf,
+	      WITH_Zcd, WITH_Zcb, WITH_Zbb, WITH_Zmmul, 1'b1, 1'b1, errors);
+	 end
+	 if ((code & 16'hfc7f) == 16'h9c69 &&
+	     (early_rs1.r !== {2'b01, d[9:7]} || early_rs2.r !== 5'd0)) begin
+	    $error("C.ZEXT.H %04x: early sources x%0d,x%0d, expected x%0d,x0",
+	      code, early_rs1.r, early_rs2.r, {2'b01, d[9:7]});
+	    errors++;
+	 end
       end
 
       if (errors)
 	 $fatal(1, "rv32c exhaustive test found %0d errors", errors);
-      $display("rv32c: checked all 65536 encodings in nine configurations");
+      if (source_regs_only)
+	$display("rv32c: C.ZEXT.H source registers PASS (8 encodings)");
+      else
+	$display("rv32c: checked all 65536 encodings in nine configurations");
       $finish;
    end
 endmodule
