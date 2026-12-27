@@ -189,6 +189,10 @@ parameter bit WITH_Zaamo		   = 1'b0; // AMO instructions
 // in all cases...
 parameter logic [31:0] PC_MASK		   = (addr_mask(tcm_base,tcm_size_bits)|addr_mask(ram_base,ram_size_bits+1)) & ~(WITH_RVC ? 2'b01 : 2'b11);
 
+// If TRAP_BADPC is set, jumping to PC less than this value will trap
+// with MCAUSE_BADPC, even if it is still valid according to PC_MASK.
+parameter logic [31:0] MIN_PC		   = 32'b0;
+
 // Set this bit if and only if the register file implementation guarantees
 // that a read of register x0 (for all contexts) will return zero from reset.
 // This register is guaranteed to never be written. See rtl/regfile.sv.

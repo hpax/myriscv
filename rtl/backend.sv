@@ -667,6 +667,11 @@ module backend #(`CONFIG)
 	e_pc <= e_restartpc;
      end
 
+   // Is a specific PC value valid?
+   function logic pc_is_valid(input [31:0] pc);
+      pc_is_valid = !(pc & ~PC_MASK) && (pc >= MIN_PC);
+   endfunction
+
    // For simulation only: make it possible to print every instruction
    // that passes the E stage (and thus is bound to complete)
 `ifndef SYNTHESIS
@@ -828,7 +833,7 @@ module backend #(`CONFIG)
 	   e_next_pc[0] = 1'b0;
 
 	   // For an invalid PC, unless we are taking another trap...
-	   if (TRAP_BADPC && !e_trap && (e_next_pc & ~PC_MASK)) begin
+	   if (TRAP_BADPC && !e_trap && !pc_is_valid(e_next_pc)) begin
 	      e_trap   = 1'b1;
 	      e_mcause = MCAUSE_BADPC;
 	   end
